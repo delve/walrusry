@@ -1,0 +1,876 @@
+class_name Battle
+extends RefCounted
+## The whole simulation: exploring, orders, turns and creature behaviour.
+## It never touches the scene tree, so tests can run it without a window.
+
+signal logged(text: String)
+## kind is "hit", "miss", "shot", "blast", "cone", "line", "heal" or "notice".
+signal effect(kind: String, info: Dictionary)
+
+enum Mode {
+	EXPLORE,  ## Real time.
+	ORDERS,  ## Clock stopped, waiting for orders.
+	RESOLVE,  ## Turns are playing out.
+	STEER,  ## The party's own turn: the player walks it, untimed.
+	WON,
+	LOST,
+}
+
+const WALK_SPEED := 4.0
+const RUN_SPEED := 8.0
+const TURN_SPEED := 2.4
+const CREATURE_WALK := 3.0
+const CREATURE_RUN := 9.0
+const ACTION_PAUSE := 0.45
+
+var data: GameData
+var rules: Dictionary
+var terrain: Terrain
+var party := Party.new()
+var creatures: Array[Creature] = []
+var mode := Mode.EXPLORE
+var round_number := 0
+## Rounds follow each other without stopping for orders.
+var rolling := false
+## How many characters give up their turn so that the party can move.
+var movers := 0
+var moved := 0.0
+var interrupt_wanted := false
+var interrupt_used := false
+## True while ORDERS was reached by an interrupt instead of a new round.
+var interrupting := false
+## Turns still to come: Member, Creature or Party objects.
+var queue: Array = []
+var rng := RandomNumberGenerator.new()
+
+var _round_members: Array[Member] = []
+var _waiting: Array[Member] = []
+var _busy := 0.0
+var _acting: Creature
+var _allowance := 0.0
+var _noise := 0.0
+var _player_started := false
+
+
+func _init(p_data: GameData, p_seed := 0) -> void:
+	data = p_data
+	rules = data.rules.duplicate(true)
+	if p_seed == 0:
+		rng.randomize()
+	else:
+		rng.seed = p_seed
+	var arena := data.arena
+	terrain = Terrain.new(Vector2(arena.size[0], arena.size[1]), arena.boxes)
+	party.pos = Vector2(arena.start.pos[0], arena.start.pos[1])
+	party.facing = deg_to_rad(arena.start.facing_degrees)
+	party.radius = rules.party_radius
+	for stats: Dictionary in data.party:
+		party.members.append(Member.new(stats, data))
+	for group: Dictionary in arena.groups:
+		for placement: Dictionary in group.creatures:
+			creatures.append(Creature.new(placement.kind, placement, group.name, data))
+
+
+func in_combat() -> bool:
+	return mode in [Mode.ORDERS, Mode.RESOLVE, Mode.STEER]
+
+
+func living_creatures() -> Array[Creature]:
+	return creatures.filter(func(c: Creature) -> bool: return c.is_up())
+
+
+func tick(delta: float) -> void:
+	match mode:
+		Mode.EXPLORE:
+			_tick_explore(delta)
+		Mode.RESOLVE:
+			_tick_resolve(delta)
+
+
+# --- Player commands ---------------------------------------------------------
+
+
+func start_combat() -> void:
+	if mode == Mode.EXPLORE:
+		_player_started = true
+		_enter_combat()
+
+
+func can_order(m: Member) -> bool:
+	return m.is_up() and not m.gone and in_combat()
+
+
+func set_order(m: Member, order: Dictionary) -> void:
+	m.order = order
+
+
+## Closes the orders phase and lets turns play out.
+func confirm_orders() -> void:
+	if mode != Mode.ORDERS:
+		return
+	if interrupting:
+		interrupting = false
+	else:
+		_build_queue()
+	mode = Mode.RESOLVE
+
+
+## The interrupt opens once enough of the party has had its turn.
+func can_interrupt() -> bool:
+	if mode != Mode.RESOLVE or rolling or interrupt_used or interrupt_wanted:
+		return false
+	var gone := _round_members.filter(func(m: Member) -> bool: return m.gone).size()
+	return gone >= ceili(_round_members.size() * float(rules.interrupt_after)) \
+			and _round_members.any(_still_to_act)
+
+
+func interrupt() -> void:
+	if can_interrupt():
+		interrupt_wanted = true
+
+
+func set_rolling(on: bool) -> void:
+	rolling = on
+	if on and mode == Mode.STEER:
+		end_party_move()
+
+
+func set_movers(count: int) -> void:
+	if mode == Mode.ORDERS and not interrupting:
+		movers = clampi(count, 0, party.living().size())
+		_apply_forfeits(movers)
+
+
+func move_budget(count := movers) -> float:
+	var total := maxi(1, party.living().size())
+	return float(rules.full_move) * count / total
+
+
+## Walks and turns the party. direction is x = right, y = forward.
+## Returns the distance covered.
+func steer(direction: Vector2, turn: float, run: bool, delta: float) -> float:
+	var live := mode == Mode.RESOLVE and rolling
+	if not (mode == Mode.EXPLORE or mode == Mode.STEER or live):
+		return 0.0
+	party.facing = wrapf(party.facing + turn * TURN_SPEED * delta, -PI, PI)
+	var distance := (RUN_SPEED if run else WALK_SPEED) * delta
+	if direction == Vector2.ZERO:
+		if mode == Mode.EXPLORE:
+			_noise = rules.noise.still
+		return 0.0
+	if mode == Mode.STEER:
+		distance = minf(distance, move_budget() - moved)
+	elif live:
+		distance = minf(distance, _live_budget() - moved)
+	if distance <= 0.0001:
+		return 0.0
+	var dir := direction.limit_length()
+	var step := (Angles.to_right(party.facing) * dir.x + Angles.to_dir(party.facing) * dir.y) * distance
+	var before := party.pos
+	for part: Vector2 in [step, Vector2(step.x, 0), Vector2(0, step.y)]:
+		if part != Vector2.ZERO and not _party_blocked(before + part):
+			party.pos = before + part
+			break
+	var covered := before.distance_to(party.pos)
+	_noise = maxf(_noise if in_combat() else 0.0, rules.noise.run if run else rules.noise.walk)
+	if in_combat():
+		moved += covered
+		if live:
+			_apply_forfeits(_movers_needed(moved))
+		if covered > 0.0:
+			_notice_all()
+	return covered
+
+
+## Ends the party's turn. Characters whose turns weren't needed for the
+## distance actually covered get them back if they are still to come.
+func end_party_move() -> void:
+	if mode != Mode.STEER:
+		return
+	_apply_forfeits(_movers_needed(moved))
+	mode = Mode.RESOLVE
+
+
+# --- Reach, cover and odds ---------------------------------------------------
+
+
+## Everything that decides an attack by a member on a creature.
+## Returns {ok, reason, chance, visible, distance}.
+func assess_attack(m: Member, c: Creature) -> Dictionary:
+	var gap := _gap(c)
+	var reach := _effective_distance(m.zone, c.pos, gap, m.is_ranged())
+	var visible := terrain.visible_points(party.zone_eye(m.zone), c.pos, c.height)
+	var result := {ok = false, reason = "", chance = 0.0, visible = visible, distance = gap}
+	if not c.is_up():
+		result.reason = "Already down"
+	elif reach > m.weapon_range:
+		result.reason = "Out of reach"
+	elif visible == 0:
+		result.reason = "No clear line"
+	else:
+		result.ok = true
+		var behind := Angles.to_dir(c.facing).dot((party.pos - c.pos).normalized()) < -0.5
+		result.chance = _chance(m, c, visible, rules.behind_bonus if behind else 0.0)
+	return result
+
+
+func assess_strike(c: Creature, m: Member) -> Dictionary:
+	var reach := _effective_distance(m.zone, c.pos, _gap(c), c.is_ranged())
+	var visible := terrain.visible_points(c.eye(), party.zone_pos(m.zone), Party.BODY_HEIGHT)
+	var ok := m.is_up() and visible > 0 and reach <= c.weapon_range
+	return {ok = ok, visible = visible, chance = _chance(c, m, visible, 0.0)}
+
+
+## Who an area power would touch: {ok, reason, creatures, members}, each entry
+## a dictionary of the target and how many body points are exposed.
+func assess_area(m: Member, id: String, at: Vector2) -> Dictionary:
+	var power: Dictionary = data.powers[id]
+	var from := party.zone_pos(m.zone)
+	var eye := party.zone_eye(m.zone)
+	var result := {ok = true, reason = "", creatures = [], members = []}
+	if m.energy < power.cost:
+		result.ok = false
+		result.reason = "Not enough energy"
+	var origin := eye
+	if power.shape == "blast":
+		origin = Vector3(at.x, 0.8, at.y)
+		if from.distance_to(at) > power.range:
+			result.ok = false
+			result.reason = "Out of range"
+		elif not terrain.line_clear(eye, origin):
+			result.ok = false
+			result.reason = "No clear line"
+	for c in living_creatures():
+		if _in_area(power, from, at, c.pos, c.radius):
+			var seen := terrain.visible_points(origin, c.pos, c.height)
+			if seen > 0:
+				result.creatures.append({target = c, visible = seen})
+	for zone in Party.ZONES:
+		if zone == m.zone and power.shape != "blast":
+			continue
+		var place := party.zone_pos(zone)
+		if _in_area(power, from, at, place, 0.0):
+			var seen := terrain.visible_points(origin, place, Party.BODY_HEIGHT)
+			if seen > 0:
+				for ally in party.living_in_zone(zone):
+					result.members.append({target = ally, visible = seen})
+	return result
+
+
+func _in_area(power: Dictionary, from: Vector2, at: Vector2, point: Vector2, body: float) -> bool:
+	if power.shape == "blast":
+		return point.distance_to(at) <= power.radius + body
+	var aim := (at - from).normalized()
+	var to := point - from
+	if power.shape == "cone":
+		return to.length() <= power.range + body \
+				and absf(aim.angle_to(to)) <= deg_to_rad(power.angle) / 2
+	var along := to.dot(aim)
+	return along > 0 and along <= power.range + body and absf(to.cross(aim)) <= power.width / 2 + body
+
+
+func _gap(c: Creature) -> float:
+	return maxf(0.0, party.pos.distance_to(c.pos) - party.radius - c.radius)
+
+
+## Range is measured by zone: every place in a zone is equally far from a target.
+func _effective_distance(zone: String, point: Vector2, gap: float, ranged: bool) -> float:
+	var rank := party.rank_toward(zone, point)
+	if rank >= 2 and not ranged:
+		return INF
+	return gap + rank * float(rules.zone_step)
+
+
+func _chance(attacker: Combatant, target: Combatant, visible: int, bonus: float) -> float:
+	var chance := float(rules.base_hit) + attacker.accuracy - target.defence + bonus
+	chance -= (3 - visible) * float(rules.cover_hit_penalty)
+	if target.defending:
+		chance -= rules.defend_bonus
+	return clampf(chance, rules.min_hit, rules.max_hit)
+
+
+# --- Exploring ---------------------------------------------------------------
+
+
+func _tick_explore(delta: float) -> void:
+	for m in party.members:
+		m.hp = minf(m.max_hp, m.hp + m.max_hp * float(rules.party_recovery_per_second) * delta)
+		m.energy = minf(m.max_energy, m.energy + m.max_energy * float(rules.party_recovery_per_second) * delta)
+	for c in living_creatures():
+		_wander(c, delta)
+	_notice_all()
+	if _any_hunting():
+		_enter_combat()
+
+
+func _wander(c: Creature, delta: float) -> void:
+	if c.state == Creature.State.RETURNING:
+		c.hp = minf(c.max_hp, c.hp + c.max_hp * float(rules.give_up_regen_per_second) * delta)
+		_walk_home(c, CREATURE_WALK * 1.6 * delta)
+		return
+	c.hp = minf(c.max_hp, c.hp + c.max_hp * float(rules.give_up_regen_per_second) * delta)
+	if not c.patrol.is_empty():
+		if c.path.is_empty():
+			if c.pos.distance_to(c.patrol[c.patrol_index]) < 1.0:
+				c.patrol_index = (c.patrol_index + 1) % c.patrol.size()
+			c.path = terrain.find_path(c.pos, c.patrol[c.patrol_index], c.radius)
+		_advance(c, CREATURE_WALK * 0.6 * delta)
+
+
+func _walk_home(c: Creature, distance: float) -> void:
+	if c.pos.distance_to(c.home) < 1.0:
+		c.state = Creature.State.IDLE
+		c.facing = c.home_facing
+		c.path.clear()
+		return
+	if c.path.is_empty():
+		c.path = terrain.find_path(c.pos, c.home, c.radius, _crowd(c))
+	_advance(c, distance)
+
+
+# --- Noticing ----------------------------------------------------------------
+
+
+func senses_party(c: Creature) -> bool:
+	return _hears(c) or _sees(c)
+
+
+func _hears(c: Creature) -> bool:
+	return c.pos.distance_to(party.pos) <= _noise
+
+
+func _sees(c: Creature) -> bool:
+	var to := party.pos - c.pos
+	if to.length() > c.sight + party.radius:
+		return false
+	# Creatures already hunting look all around.
+	if c.state != Creature.State.AWARE and absf(Angles.relative(c.facing, to)) > deg_to_rad(60):
+		return false
+	for zone in Party.ZONES:
+		if not party.living_in_zone(zone).is_empty() \
+				and terrain.visible_points(c.eye(), party.zone_pos(zone), Party.BODY_HEIGHT) > 0:
+			return true
+	return false
+
+
+func _notice_all() -> void:
+	for c in living_creatures():
+		if c.state == Creature.State.IDLE and senses_party(c):
+			_alert(c)
+
+
+func _alert(c: Creature) -> void:
+	_make_aware(c)
+	for other in living_creatures():
+		if other.group == c.group and other.state == Creature.State.IDLE \
+				and other.pos.distance_to(c.pos) <= rules.alert_radius:
+			_make_aware(other)
+
+
+func _make_aware(c: Creature) -> void:
+	if c.state != Creature.State.AWARE:
+		effect.emit("notice", {creature = c})
+	c.state = Creature.State.AWARE
+	c.last_known = party.pos
+	c.rounds_lost = 0
+	c.path.clear()
+
+
+func _any_hunting() -> bool:
+	return living_creatures().any(func(c: Creature) -> bool: return c.state == Creature.State.AWARE)
+
+
+# --- Rounds ------------------------------------------------------------------
+
+
+func _enter_combat() -> void:
+	round_number = 0
+	logged.emit("Combat begins.")
+	_begin_round()
+
+
+func _begin_round() -> void:
+	round_number += 1
+	moved = 0.0
+	movers = 0
+	interrupt_used = false
+	interrupt_wanted = false
+	interrupting = false
+	_noise = rules.noise.still
+	_waiting.clear()
+	queue.clear()
+	_round_members = party.living()
+	for m in _round_members:
+		m.gone = false
+		m.forfeited = false
+		m.initiative = _roll_initiative(m)
+	for c in living_creatures():
+		c.initiative = _roll_initiative(c)
+	if rolling:
+		_build_queue()
+		mode = Mode.RESOLVE
+	else:
+		mode = Mode.ORDERS
+
+
+func _roll_initiative(who: Combatant) -> float:
+	# The fraction only breaks ties.
+	return who.speed + rng.randi_range(1, int(rules.initiative_die)) + rng.randf() * 0.5
+
+
+func party_initiative() -> float:
+	var total := 0.0
+	var living := party.living()
+	for m in living:
+		total += m.initiative
+	return total / maxi(1, living.size())
+
+
+## Everyone who acts this round, fastest first.
+func turn_order() -> Array:
+	var entries: Array = []
+	for m in party.living():
+		entries.append([m.initiative, m])
+	for c in living_creatures():
+		if c.state != Creature.State.IDLE:
+			entries.append([c.initiative, c])
+	if movers > 0:
+		entries.append([party_initiative(), party])
+	entries.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	return entries.map(func(e: Array) -> Object: return e[1])
+
+
+func _build_queue() -> void:
+	queue = turn_order()
+
+
+func _still_to_act(m: Member) -> bool:
+	return m.is_up() and not m.gone and not m.forfeited
+
+
+## The slowest characters who haven't acted yet give up their turns.
+func _apply_forfeits(count: int) -> void:
+	var pending := party.living().filter(func(m: Member) -> bool: return not m.gone)
+	pending.sort_custom(func(a: Member, b: Member) -> bool: return a.initiative < b.initiative)
+	# Turns already passed over stay given up.
+	count -= party.living().filter(func(m: Member) -> bool: return m.gone and m.forfeited).size()
+	for i in pending.size():
+		pending[i].forfeited = i < count
+
+
+func _movers_needed(distance: float) -> int:
+	return ceili(distance / float(rules.full_move) * party.living().size() - 0.001)
+
+
+## In rolling combat the party can only spend turns nobody has taken yet.
+func _live_budget() -> float:
+	var free := party.living().filter(
+			func(m: Member) -> bool: return m.forfeited or not m.gone).size()
+	return move_budget(free)
+
+
+func _tick_resolve(delta: float) -> void:
+	if _busy > 0.0:
+		_busy -= delta
+		return
+	if _acting != null:
+		_continue_creature(delta)
+		return
+	if party.living().is_empty():
+		mode = Mode.LOST
+		logged.emit("The party is down.")
+		return
+	if living_creatures().is_empty():
+		mode = Mode.WON
+		logged.emit("The arena is clear.")
+		return
+	for m in _waiting:
+		if not m.is_up():
+			_waiting.erase(m)
+			return
+		if _try_attack(m):
+			_waiting.erase(m)
+			return
+	if queue.is_empty():
+		_end_round()
+		return
+	var next: Object = queue[0]
+	if next is Member and interrupt_wanted and _still_to_act(next):
+		interrupt_wanted = false
+		interrupt_used = true
+		interrupting = true
+		mode = Mode.ORDERS
+		return
+	queue.pop_front()
+	if next is Party:
+		if not rolling:
+			mode = Mode.STEER
+	elif next is Member:
+		_member_turn(next)
+	elif next is Creature:
+		_creature_turn(next)
+
+
+func _end_round() -> void:
+	for m in _waiting:
+		m.defending = true
+	_waiting.clear()
+	_notice_all()
+	if not _any_hunting() and not _player_started:
+		mode = Mode.EXPLORE
+		for m in party.members:
+			m.defending = false
+			m.gone = false
+			m.forfeited = false
+			m.hp = maxf(m.hp, 1.0)
+			if m.order.type != "attack":
+				m.order = {type = "attack", target = null}
+		logged.emit("Nothing is hunting you. Combat ends.")
+		return
+	_player_started = false
+	_begin_round()
+
+
+# --- Party turns -------------------------------------------------------------
+
+
+func _member_turn(m: Member) -> void:
+	m.gone = true
+	if not m.is_up() or m.forfeited:
+		return
+	m.defending = false
+	match m.order.type:
+		"defend":
+			m.defending = true
+			logged.emit("%s defends." % m.name)
+			_busy = ACTION_PAUSE * 0.4
+		"zone":
+			_change_zone(m, m.order.zone)
+			m.order = {type = "attack", target = null}
+			_busy = ACTION_PAUSE * 0.4
+		"power":
+			_use_power(m)
+		_:
+			if not _try_attack(m):
+				_waiting.append(m)
+
+
+func _try_attack(m: Member) -> bool:
+	var target: Creature = m.order.get("target")
+	if target == null or not target.is_up() or not assess_attack(m, target).ok:
+		# A chosen target is waited for while it lives. Otherwise take the best shot.
+		if target != null and target.is_up():
+			return false
+		target = best_target(m)
+	if target == null:
+		return false
+	var odds := assess_attack(m, target)
+	_noise = maxf(_noise, rules.noise.fight)
+	_swing(m, target, odds.chance, party.member_pos(m), target.pos)
+	if target.is_up():
+		_make_aware(target)
+	_notice_all()
+	return true
+
+
+## The hunting creature this member is most likely to hit.
+func best_target(m: Member) -> Creature:
+	var best: Creature = null
+	var best_chance := 0.0
+	for c in living_creatures():
+		if c.state == Creature.State.IDLE:
+			continue
+		var odds := assess_attack(m, c)
+		if odds.ok and odds.chance > best_chance:
+			best_chance = odds.chance
+			best = c
+	return best
+
+
+func zone_has_room(zone: String) -> bool:
+	return party.in_zone(zone).size() < int(rules.zone_capacity)
+
+
+func _change_zone(m: Member, zone: String) -> void:
+	if zone == m.zone:
+		return
+	if zone_has_room(zone):
+		m.zone = zone
+		logged.emit("%s moves to the %s." % [m.name, zone])
+		return
+	# A full zone means a swap, which costs the other character's turn too.
+	for other in party.in_zone(zone):
+		if _still_to_act(other) or not other.is_up():
+			other.zone = m.zone
+			other.gone = true
+			queue.erase(other)
+			m.zone = zone
+			logged.emit("%s swaps places with %s." % [m.name, other.name])
+			return
+	logged.emit("%s finds no room in the %s." % [m.name, zone])
+
+
+## Free rearranging while nothing is happening.
+func rearrange(m: Member, zone: String) -> void:
+	if mode != Mode.EXPLORE or zone == m.zone:
+		return
+	if not zone_has_room(zone):
+		party.in_zone(zone)[0].zone = m.zone
+	m.zone = zone
+
+
+func _use_power(m: Member) -> void:
+	var order := m.order
+	m.order = {type = "attack", target = null}
+	var power: Dictionary = data.powers[order.id]
+	if m.energy < power.cost:
+		logged.emit("%s is out of energy." % m.name)
+		return
+	if power.shape == "heal":
+		var ally: Member = order.ally
+		m.energy -= power.cost
+		var amount := _roll(power.heal)
+		ally.hp = minf(ally.max_hp, ally.hp + amount)
+		logged.emit("%s patches up %s for %d." % [m.name, ally.name, amount])
+		effect.emit("heal", {at = party.member_pos(ally), amount = amount})
+		_busy = ACTION_PAUSE
+		return
+	var area := assess_area(m, order.id, order.at)
+	if not area.ok:
+		logged.emit("%s can't use %s: %s." % [m.name, power.name, area.reason.to_lower()])
+		return
+	m.energy -= power.cost
+	_noise = maxf(_noise, rules.noise.fight)
+	logged.emit("%s uses %s." % [m.name, power.name])
+	effect.emit(power.shape, {from = party.zone_pos(m.zone), at = order.at, power = power})
+	for hit: Dictionary in area.creatures:
+		_area_damage(power, hit, 1.0)
+		if hit.target.is_up():
+			_make_aware(hit.target)
+	if float(rules.friendly_fire) > 0.0:
+		for hit: Dictionary in area.members:
+			_area_damage(power, hit, rules.friendly_fire)
+	_notice_all()
+	_busy = ACTION_PAUSE * 1.6
+
+
+func _area_damage(power: Dictionary, hit: Dictionary, strength: float) -> void:
+	var target: Combatant = hit.target
+	var exposed := 1.0 - (3 - int(hit.visible)) * float(rules.cover_damage_penalty)
+	var amount := maxf(1.0, roundf((_roll(power.damage) - target.armour) * exposed * strength))
+	var at: Vector2 = target.pos if target is Creature else party.member_pos(target)
+	_hurt(target, amount, at)
+
+
+# --- Creature turns ----------------------------------------------------------
+
+
+func _creature_turn(c: Creature) -> void:
+	if not c.is_up() or c.state == Creature.State.IDLE:
+		return
+	c.defending = false
+	if c.state == Creature.State.AWARE:
+		_track(c)
+	if c.state == Creature.State.RETURNING:
+		c.hp = minf(c.max_hp, c.hp + c.max_hp * float(rules.give_up_regen_per_turn))
+		if c.path.is_empty():
+			c.path = terrain.find_path(c.pos, c.home, c.radius, _crowd(c))
+	elif c.behaviour != "flank" and _pick_victim(c) != null:
+		c.path.clear()
+	else:
+		_plan_move(c)
+	_acting = c
+	_allowance = c.move
+
+
+## Updates what a hunting creature knows, and whether it gives up.
+func _track(c: Creature) -> void:
+	if senses_party(c):
+		c.last_known = party.pos
+		c.rounds_lost = 0
+	else:
+		c.rounds_lost += 1
+	if c.pursuit.get("never_gives_up", false):
+		c.last_known = party.pos
+		return
+	if c.pursuit.get("tracks", false):
+		c.last_known = party.pos
+	var too_far: bool = c.pursuit.has("leash") and c.pos.distance_to(c.home) > float(c.pursuit.leash)
+	if too_far or c.rounds_lost > int(c.pursuit.get("search_rounds", 0)):
+		c.state = Creature.State.RETURNING
+		c.path.clear()
+		logged.emit("%s gives up the chase." % c.name)
+
+
+func _plan_move(c: Creature) -> void:
+	var goal := c.last_known
+	if c.rounds_lost == 0:
+		if c.behaviour == "shoot":
+			goal = _shooting_place(c)
+		else:
+			goal = _place_beside_party(c)
+	elif c.pos.distance_to(goal) < 2.5 + c.radius:
+		# At the end of the trail: look around nearby.
+		goal += Vector2.from_angle(rng.randf() * TAU) * 6.0
+	c.path = terrain.find_path(c.pos, goal, c.radius, _crowd(c))
+
+
+func _place_beside_party(c: Creature) -> Vector2:
+	var best := party.pos
+	var best_score := INF
+	var reach := party.radius + c.radius + 0.3
+	for i in 24:
+		var dir := Vector2.from_angle(TAU * i / 24)
+		var place := party.pos + dir * reach
+		if _creature_blocked(c, place, false):
+			continue
+		var score := c.pos.distance_to(place)
+		if c.behaviour == "flank":
+			# Worth a long way round to reach an unguarded side.
+			score += (PI - absf(Angles.relative(party.facing, dir))) * 8.0
+		if score < best_score:
+			best_score = score
+			best = place
+	return best
+
+
+func _shooting_place(c: Creature) -> Vector2:
+	var best := party.pos
+	var best_score := -INF
+	for i in 32:
+		var place := c.pos + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.0, c.move)
+		if _creature_blocked(c, place, false):
+			continue
+		var distance := place.distance_to(party.pos)
+		var from := Vector3(place.x, c.height * 0.9, place.y)
+		var score := -absf(distance - 11.0)
+		if terrain.visible_points(from, party.pos, Party.BODY_HEIGHT) > 0:
+			score += 50.0
+		if score > best_score:
+			best_score = score
+			best = place
+	return best if best_score > 0.0 else party.pos
+
+
+func _continue_creature(delta: float) -> void:
+	var c := _acting
+	if c.is_up() and _allowance > 0.0 and not c.path.is_empty():
+		var step := minf(CREATURE_RUN * delta, _allowance)
+		_allowance -= step
+		_advance(c, step)
+		return
+	_acting = null
+	c.path.clear()
+	if not c.is_up():
+		return
+	if c.state == Creature.State.RETURNING:
+		if c.pos.distance_to(c.home) < 1.0:
+			c.state = Creature.State.IDLE
+			c.facing = c.home_facing
+		return
+	if c.rounds_lost > 0 and senses_party(c):
+		c.last_known = party.pos
+		c.rounds_lost = 0
+	if c.rounds_lost == 0:
+		c.facing = Angles.from_dir(party.pos - c.pos)
+		var victim := _pick_victim(c)
+		if victim != null:
+			_swing(c, victim, assess_strike(c, victim).chance, c.pos, party.member_pos(victim))
+
+
+func _pick_victim(c: Creature) -> Member:
+	var options: Array[Member] = []
+	for m in party.living():
+		if assess_strike(c, m).ok:
+			options.append(m)
+	if options.is_empty():
+		return null
+	if not c.is_ranged():
+		var nearest := options.map(func(m: Member) -> int: return party.rank_toward(m.zone, c.pos)).min() as int
+		options = options.filter(func(m: Member) -> bool: return party.rank_toward(m.zone, c.pos) == nearest)
+	return options[rng.randi_range(0, options.size() - 1)]
+
+
+# --- Movement of bodies ------------------------------------------------------
+
+
+func _crowd(c: Creature) -> Array:
+	var bodies: Array = [{pos = party.pos, radius = party.radius}]
+	for other in living_creatures():
+		if other != c:
+			bodies.append({pos = other.pos, radius = other.radius})
+	return bodies
+
+
+func _advance(c: Creature, distance: float) -> void:
+	while distance > 0.0 and not c.path.is_empty():
+		var to := c.path[0] - c.pos
+		if to.length() < 0.05:
+			c.path.pop_front()
+			continue
+		var step := minf(minf(0.15, distance), to.length())
+		distance -= step
+		var dir := to.normalized()
+		var free := false
+		for turn: float in [0.0, 0.7, -0.7, 1.4, -1.4]:
+			var next := c.pos + dir.rotated(turn) * step
+			if not _creature_blocked(c, next, true):
+				c.pos = next
+				c.facing = Angles.from_dir(dir)
+				free = true
+				break
+		if not free:
+			c.path.clear()
+
+
+## With leaving set, bodies that already touch may still move apart.
+func _creature_blocked(c: Creature, place: Vector2, leaving: bool) -> bool:
+	if terrain.hits_circle(place, c.radius):
+		return true
+	if _touches(c.pos, place, party.pos, c.radius + party.radius, leaving):
+		return true
+	for other in living_creatures():
+		if other != c and _touches(c.pos, place, other.pos, c.radius + other.radius, leaving):
+			return true
+	return false
+
+
+func _party_blocked(place: Vector2) -> bool:
+	if terrain.hits_circle(place, party.radius):
+		return true
+	return living_creatures().any(func(c: Creature) -> bool:
+		return _touches(party.pos, place, c.pos, party.radius + c.radius, true))
+
+
+func _touches(from: Vector2, to: Vector2, other: Vector2, reach: float, leaving: bool) -> bool:
+	var distance := to.distance_to(other)
+	if distance >= reach:
+		return false
+	return not (leaving and distance > from.distance_to(other))
+
+
+# --- Dice and damage ---------------------------------------------------------
+
+
+func _roll(span: Array) -> int:
+	return rng.randi_range(int(span[0]), int(span[1]))
+
+
+func _swing(attacker: Combatant, target: Combatant, chance: float, from: Vector2, to: Vector2) -> void:
+	_busy = ACTION_PAUSE
+	if attacker.is_ranged():
+		effect.emit("shot", {from = from, to = to})
+	if rng.randf() * 100.0 >= chance:
+		logged.emit("%s misses %s (%d%%)." % [attacker.name, target.name, chance])
+		effect.emit("miss", {at = to})
+		return
+	var amount := maxf(1.0, _roll(attacker.weapon.damage) - target.armour)
+	logged.emit("%s hits %s for %d (%d%%)." % [attacker.name, target.name, amount, chance])
+	_hurt(target, amount, to)
+
+
+func _hurt(target: Combatant, amount: float, at: Vector2) -> void:
+	target.hp = maxf(0.0, target.hp - amount)
+	effect.emit("hit", {at = at, amount = amount, target = target})
+	if not target.is_up():
+		logged.emit("%s goes down." % target.name)

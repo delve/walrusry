@@ -1,0 +1,78 @@
+class_name Party
+extends RefCounted
+## The party is one circular body. Members stand in five zones inside it.
+
+const ZONES: Array[String] = ["front", "left", "right", "rear", "center"]
+const EYE_HEIGHT := 1.6
+const BODY_HEIGHT := 1.75
+
+var members: Array[Member] = []
+var pos: Vector2
+var facing: float
+var radius: float
+
+
+func living() -> Array[Member]:
+	return members.filter(func(m: Member) -> bool: return m.is_up())
+
+
+func in_zone(zone: String) -> Array[Member]:
+	return members.filter(func(m: Member) -> bool: return m.zone == zone)
+
+
+func living_in_zone(zone: String) -> Array[Member]:
+	return in_zone(zone).filter(func(m: Member) -> bool: return m.is_up())
+
+
+func zone_pos(zone: String) -> Vector2:
+	var forward := Angles.to_dir(facing)
+	var right := Angles.to_right(facing)
+	match zone:
+		"front": return pos + forward
+		"rear": return pos - forward
+		"left": return pos - right
+		"right": return pos + right
+	return pos
+
+
+func zone_eye(zone: String) -> Vector3:
+	var p := zone_pos(zone)
+	return Vector3(p.x, EYE_HEIGHT, p.y)
+
+
+## Fixed standing place of a member, for drawing only.
+func member_pos(m: Member) -> Vector2:
+	var mates := in_zone(m.zone)
+	var offset := (mates.find(m) - (mates.size() - 1) * 0.5) * 0.7
+	var along := Angles.to_right(facing)
+	if m.zone == "left" or m.zone == "right":
+		along = Angles.to_dir(facing)
+	return zone_pos(m.zone) + along * offset
+
+
+func zone_facing(point: Vector2) -> String:
+	var angle := Angles.relative(facing, point - pos)
+	if absf(angle) <= PI / 4:
+		return "front"
+	if absf(angle) >= PI * 3 / 4:
+		return "rear"
+	return "right" if angle > 0 else "left"
+
+
+## How many ranks of standing members lie between a zone and a point outside:
+## 0 for the zone nearest it, 1 for its neighbours and the center, 2 for the
+## far side. Empty ranks don't count, so losing the front exposes the middle.
+func rank_toward(zone: String, point: Vector2) -> int:
+	var near := zone_facing(point)
+	var opposite: String = {front = "rear", rear = "front", left = "right", right = "left"}[near]
+	var ranks: Array[Array] = [[near], [], [opposite]]
+	for z in ZONES:
+		if z != near and z != opposite:
+			ranks[1].append(z)
+	var rank := 0
+	for group in ranks:
+		if zone in group:
+			return rank
+		if group.any(func(z: String) -> bool: return not living_in_zone(z).is_empty()):
+			rank += 1
+	return rank

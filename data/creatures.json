@@ -1,0 +1,10 @@
+{
+  "rusher":  { "name": "Rusher",  "behaviour": "rush",  "hp": 34, "speed": 10, "accuracy": 30, "defence": 8,  "armour": 1, "weapon": "claws",  "radius": 0.5, "height": 1.7, "move": 9.0,  "sight": 17.0, "color": "c8553d",
+               "pursuit": { "search_rounds": 2 } },
+  "shooter": { "name": "Shooter", "behaviour": "shoot", "hp": 26, "speed": 11, "accuracy": 28, "defence": 8,  "armour": 0, "weapon": "spines", "radius": 0.5, "height": 1.7, "move": 6.0,  "sight": 22.0, "color": "3d7ea6",
+               "pursuit": { "search_rounds": 1, "leash": 14.0 } },
+  "flanker": { "name": "Flanker", "behaviour": "flank", "hp": 34, "speed": 16, "accuracy": 32, "defence": 16, "armour": 0, "weapon": "fangs",  "radius": 0.5, "height": 1.2, "move": 13.0, "sight": 15.0, "color": "8e5ea2",
+               "pursuit": { "search_rounds": 4, "tracks": true } },
+  "apex":    { "name": "Apex",    "behaviour": "rush",  "hp": 130, "speed": 9, "accuracy": 34, "defence": 6,  "armour": 4, "weapon": "tusks",  "radius": 0.9, "height": 2.6, "move": 10.0, "sight": 18.0, "color": "4a4a4a",
+               "pursuit": { "never_gives_up": true } }
+}

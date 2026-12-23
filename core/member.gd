@@ -1,0 +1,24 @@
+class_name Member
+extends Combatant
+## One party character. Position comes from the zone they stand in.
+
+## Orders are dictionaries:
+##   {type="attack", target=Creature}   {type="defend"}
+##   {type="power", id=String, at=Vector2}   {type="power", id=String, ally=Member}
+##   {type="zone", zone=String}
+var order: Dictionary = {type = "attack", target = null}
+var zone: String
+var energy: float
+var max_energy: float
+var powers: Array
+## Turn state for the current round.
+var gone := false
+var forfeited := false
+
+
+func _init(stats: Dictionary, data: GameData) -> void:
+	load_stats(stats, data)
+	zone = stats.zone
+	max_energy = stats.energy
+	energy = max_energy
+	powers = stats.powers
