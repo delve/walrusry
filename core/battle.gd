@@ -335,7 +335,16 @@ func senses_party(c: Creature) -> bool:
 
 
 func _hears(c: Creature) -> bool:
-	return c.pos.distance_to(party.pos) <= _noise
+	return c.pos.distance_to(party.pos) <= _hearing_distance(c)
+
+
+## How far away this creature can hear the party right now. Anything that makes
+## the party quieter or louder, such as the ground underfoot, belongs here.
+func _hearing_distance(c: Creature) -> float:
+	var distance := _noise
+	if not terrain.line_clear(c.eye(), Vector3(party.pos.x, Party.EYE_HEIGHT, party.pos.y)):
+		distance *= float(rules.wall_muffling)
+	return distance
 
 
 ## Creatures look for one person at the middle of the party, where the player's

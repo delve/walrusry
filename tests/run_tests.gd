@@ -231,6 +231,21 @@ func test_detection_uses_one_person() -> void:
 	check(b.senses_party(c), "stepping out is noticed")
 
 
+func test_walls_muffle_sound() -> void:
+	# Facing away, so only hearing counts. Running carries 11 m in the open.
+	var b := field([], [foe("rusher", 20, 12, 0)])
+	var c := b.creatures[0]
+	b._noise = b.rules.noise.run
+	check(b.senses_party(c), "running is heard 8 m away in the open")
+	b.terrain.boxes.append(AABB(Vector3(10, 0, 14), Vector3(20, 1.1, 1)))
+	check(b.senses_party(c), "a low wall doesn't muffle it")
+	b.terrain.boxes.append(AABB(Vector3(10, 0, 14), Vector3(20, 4, 1)))
+	check(not b.senses_party(c), "a tall wall does")
+	c.pos.y = 13.4
+	b.party.pos.y = 16.5
+	check(b.senses_party(c), "close by, it is heard through the wall")
+
+
 func test_player_can_always_look_back() -> void:
 	var b := Battle.new(GameData.new(), 11)
 	var c := b.creatures[0]

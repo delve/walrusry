@@ -16,6 +16,7 @@
   "zone_step": 1.5,
   "zone_capacity": 3,
   "noise": { "still": 2.0, "walk": 5.0, "run": 11.0, "fight": 13.0 },
+  "wall_muffling": 0.5,
   "alert_radius": 10.0,
   "give_up_regen_per_turn": 0.25,
   "give_up_regen_per_second": 0.12,
