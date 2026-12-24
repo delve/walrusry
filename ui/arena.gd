@@ -16,6 +16,8 @@ var overhead := false
 var speed_index := 0
 var hovered: Creature
 var aim_point := Vector2.ZERO
+## Who the aimed area would touch, as Battle.assess_area() returns it, or empty.
+var aimed_area: Dictionary = {}
 
 var _camera := Camera3D.new()
 var _look := 0.0
@@ -32,6 +34,7 @@ var _member_nodes: Dictionary = {}
 var _party_node := Node3D.new()
 var _area_mesh := MeshInstance3D.new()
 var _target_ring: MeshInstance3D
+var _highlight: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -41,6 +44,7 @@ func _ready() -> void:
 	add_child(_bodies)
 	add_child(_area_mesh)
 	_area_mesh.material_override = _flat(Color(1.0, 0.55, 0.15, 0.35))
+	_highlight = _flat(Color(1.0, 0.75, 0.1, 0.55))
 	_hud = Hud.new()
 	add_child(_hud)
 	_hud.setup(self)
@@ -109,9 +113,41 @@ func _steer(delta: float) -> void:
 		_look = wrapf(_look + turn * 2.4 * delta, -PI, PI)
 		return
 	if walk != Vector2.ZERO or turn != 0.0:
-		if battle.mode != Battle.Mode.RESOLVE or battle.rolling:
-			_look = move_toward(_look, 0.0, delta * 8.0)
+		_face_camera()
 	battle.steer(walk, turn, Input.is_key_pressed(KEY_SHIFT), delta)
+
+
+## The party turns to where the camera looks, never the other way round.
+func _face_camera() -> void:
+	if _look != 0.0 and battle.can_steer():
+		battle.party.facing = wrapf(battle.party.facing + _look, -PI, PI)
+		_look = 0.0
+
+
+## Cones and lines are aimed with the camera itself, straight down its middle.
+func aims_with_camera() -> bool:
+	return aiming != "" and battle.data.powers[aiming].shape in ["cone", "line"]
+
+
+## While aiming with the camera the mouse turns it freely. This runs before the
+## HUD sees the event, because the hidden pointer may rest on a button.
+func _input(event: InputEvent) -> void:
+	if not aims_with_camera():
+		return
+	if event is InputEventMouseMotion:
+		_look = wrapf(_look + event.relative.x * 0.004, -PI, PI)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_click()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			aiming = ""
+		get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		aiming = ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -130,8 +166,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _turn_by(angle: float) -> void:
-	if battle.mode == Battle.Mode.EXPLORE or battle.mode == Battle.Mode.STEER \
-			or (battle.mode == Battle.Mode.RESOLVE and battle.rolling):
+	if battle.can_steer():
+		_face_camera()
 		battle.party.facing = wrapf(battle.party.facing + angle, -PI, PI)
 	else:
 		_look = wrapf(_look + angle, -PI, PI)
@@ -258,24 +294,54 @@ func _click() -> void:
 
 
 func _update_aim() -> void:
+	var with_camera := aims_with_camera()
+	var mouse_mode := Input.MOUSE_MODE_CAPTURED if with_camera else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != mouse_mode:
+		Input.mouse_mode = mouse_mode
 	var mouse := get_viewport().get_mouse_position()
 	var from := _camera.project_ray_origin(mouse)
 	var dir := _camera.project_ray_normal(mouse)
-	hovered = _creature_under(from, dir)
-	aim_point = _ground_under(from, dir)
-	if hovered != null:
-		aim_point = hovered.pos
 	var showing: bool = aiming != "" and battle.data.powers[aiming].shape != "heal"
+	hovered = null if showing else _creature_under(from, dir)
+	if with_camera:
+		var heading := Angles.to_dir(battle.party.facing + _look)
+		aim_point = battle.party.pos + heading * battle.data.powers[aiming].range
+	else:
+		aim_point = _ground_under(from, dir)
+	aimed_area = battle.assess_area(selected, aiming, aim_point) if showing else {}
 	_area_mesh.visible = showing
 	if showing:
 		_draw_area(battle.data.powers[aiming])
+	_highlight_targets()
 	var target := hovered
-	if target == null and selected.order.type == "attack":
+	if showing:
+		target = null
+	elif target == null and selected.order.type == "attack":
 		target = selected.order.get("target")
 	_target_ring.visible = target != null and target.is_up() and can_command() and _seen(target)
 	if _target_ring.visible:
 		_target_ring.position = Vector3(target.pos.x, 0.05, target.pos.y)
 		_target_ring.scale = Vector3.ONE * (target.radius + 0.35)
+
+
+## Tints everyone the aimed area would touch. Creatures the party can't see
+## stay secret.
+func _highlight_targets() -> void:
+	for c: Creature in _creature_nodes:
+		(_creature_nodes[c].get_child(0) as MeshInstance3D).material_overlay = \
+				_highlight if is_aimed_at(c) else null
+	for m: Member in _member_nodes:
+		_member_nodes[m].material_overlay = _highlight if is_aimed_at(m) else null
+
+
+func is_aimed_at(who: Combatant) -> bool:
+	if aimed_area.is_empty() or not aimed_area.ok:
+		return false
+	if who is Member:
+		return battle.rules.friendly_fire > 0 and aimed_area.members.any(
+				func(h: Dictionary) -> bool: return h.target == who)
+	return _seen(who) and aimed_area.creatures.any(
+			func(h: Dictionary) -> bool: return h.target == who)
 
 
 func _creature_under(from: Vector3, dir: Vector3) -> Creature:
@@ -310,7 +376,7 @@ func _ground_under(from: Vector3, dir: Vector3) -> Vector2:
 
 func _draw_area(power: Dictionary) -> void:
 	var from := battle.party.zone_pos(selected.zone)
-	var area := battle.assess_area(selected, aiming, aim_point)
+	var area := aimed_area
 	var color := Color(1.0, 0.55, 0.15, 0.35)
 	if not area.ok:
 		color = Color(0.5, 0.5, 0.5, 0.3)

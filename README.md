@@ -17,6 +17,7 @@ Open the folder in [Godot 4.8](https://godotengine.org/download) and press F5.
 | Space | The main button: attack first, play the round, interrupt, or finish moving |
 | 1 to 8 | Choose a character |
 | Click an enemy, F, G, C | Attack it, attack the best target, defend, use a power |
+| While aiming a cone or line | Move the mouse to turn, click to choose, right click or Esc to cancel |
 | [ and ] | Spend fewer or more turns on moving the party |
 | R | Rolling combat: rounds don't stop for orders |
 | T, Tab, mouse wheel | Playback speed, overhead view, overhead zoom |

@@ -46,6 +46,9 @@ var interrupt_used := false
 var interrupting := false
 ## True while ambushers take their free turns before the first round.
 var ambushed := false
+## Full rounds in a row in which every enemy left in the fight was going home.
+var calm_rounds := 0
+var _calm_start := false
 ## Turns still to come: Member, Creature or Party objects.
 var queue: Array = []
 var rng := RandomNumberGenerator.new()
@@ -179,11 +182,18 @@ func move_budget(count := movers) -> float:
 	return float(rules.full_move) * count / total
 
 
+## Whether steering works right now: exploring, the party's own turn, or live
+## in rolling combat.
+func can_steer() -> bool:
+	return mode == Mode.EXPLORE or mode == Mode.STEER \
+			or (mode == Mode.RESOLVE and rolling and not ambushed)
+
+
 ## Walks and turns the party. direction is x = right, y = forward.
 ## Returns the distance covered.
 func steer(direction: Vector2, turn: float, run: bool, delta: float) -> float:
 	var live := mode == Mode.RESOLVE and rolling and not ambushed
-	if not (mode == Mode.EXPLORE or mode == Mode.STEER or live):
+	if not can_steer():
 		return 0.0
 	party.facing = wrapf(party.facing + turn * TURN_SPEED * delta, -PI, PI)
 	var distance := (RUN_SPEED if run else WALK_SPEED) * delta
@@ -455,6 +465,8 @@ func _make_aware(c: Creature) -> void:
 	if c.is_dummy():
 		return
 	var news := c.state != Creature.State.AWARE
+	calm_rounds = 0
+	_calm_start = false
 	c.state = Creature.State.AWARE
 	c.last_known = party.pos
 	c.rounds_lost = 0
@@ -492,6 +504,7 @@ func _any_hunting() -> bool:
 
 func _enter_combat(ambush := false) -> void:
 	round_number = 0
+	calm_rounds = 0
 	if ambush:
 		_begin_ambush()
 	else:
@@ -524,6 +537,7 @@ func ambushers() -> Array:
 func _begin_round() -> void:
 	round_number += 1
 	ambushed = false
+	_calm_start = is_calm()
 	party.pass_time(rules.seconds_per_round)
 	moved = 0.0
 	movers = 0
@@ -657,7 +671,7 @@ func _end_round() -> void:
 		m.defending = true
 	_waiting.clear()
 	_notice_all()
-	if not _any_hunting() and not _player_started:
+	if _is_over():
 		mode = Mode.EXPLORE
 		for m in party.members:
 			m.defending = false
@@ -667,9 +681,31 @@ func _end_round() -> void:
 			if m.order.type != "attack":
 				m.order = {type = "attack", target = null}
 		logged.emit("Nothing is hunting you. Combat ends.")
+		_calm_start = false
 		return
 	_player_started = false
 	_begin_round()
+
+
+## Combat ends when no enemy is left in it, or once all of them have been going
+## home for a few full rounds.
+func _is_over() -> bool:
+	if _any_hunting():
+		calm_rounds = 0
+		return false
+	if not _any_returning():
+		return not _player_started
+	calm_rounds = calm_rounds + 1 if _calm_start else 0
+	return calm_rounds >= int(rules.calm_rounds)
+
+
+func _any_returning() -> bool:
+	return living_creatures().any(func(c: Creature) -> bool: return c.state == Creature.State.RETURNING)
+
+
+## Whether everyone still in the fight is on the way home.
+func is_calm() -> bool:
+	return in_combat() and not _any_hunting() and _any_returning()
 
 
 # --- Party turns -------------------------------------------------------------

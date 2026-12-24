@@ -39,7 +39,8 @@ here in the same commit. Numbers are starting points for tuning. They live in
 - Moving costs turns. A full move costs every character their turn, and a
   shorter one costs proportionally fewer, slowest characters first.
 - You choose the greatest distance when giving orders and steer when the party's
-  turn comes. Steering isn't timed and turning is free. If you stop short,
+  turn comes. Steering isn't timed and turning is free. The party turns to
+  where the camera looks as soon as it starts to move. If you stop short,
   the characters whose turns weren't needed get them back.
 - In rolling combat you steer live, and characters lose turns as the distance
   adds up. There is no separate move, so characters may already have acted.
@@ -103,6 +104,9 @@ corner while the rest is safe.
   character, and **line** hits everything along a straight path. The area is
   shown before you confirm. It goes off on the character's turn, so creatures
   may have moved by then.
+- Cones and lines are aimed with the camera, straight down its middle. Blasts go
+  exactly where you point. Neither snaps to targets: everyone who would be hit is
+  highlighted, except creatures the party can't see.
 - Walls stop area damage and partial cover reduces it.
 - **Friendly fire.** Your own blasts hurt the party at 80% strength
   (`friendly_fire`). This is a game option and may become part of difficulty.
@@ -158,8 +162,11 @@ Effects on the whole party run in seconds, and a round counts as 6
   - a hunter it can't see gets within striking distance with a clear line: 6 m
     (`ambush_distance`), or 12 m for ranged creatures;
   - you choose to attack first.
-- Combat ends only when nothing is hunting the party any more, so the end of
-  combat means that it's safe.
+- Combat ends at once when no enemy is left in the fight.
+- If all that are left are on their way home, it ends after they have been leaving
+  for two full rounds (`calm_rounds`). If one of them hunts the party again, the
+  count starts over.
+- So the end of combat always means that nothing is hunting the party.
 
 ## Ambushes
 

@@ -167,6 +167,8 @@ func refresh() -> void:
 		Battle.Mode.EXPLORE: "Exploring", Battle.Mode.WON: "Victory", Battle.Mode.LOST: "Defeat",
 	}.get(battle.mode, "Round %d" % battle.round_number)
 	_hint.text = HINTS[battle.mode]
+	if battle.is_calm() and battle.mode == Battle.Mode.ORDERS:
+		_hint.text = "The enemies are leaving. If you let them go, combat ends soon."
 	if battle.ambushed:
 		_title.text = "Ambush!"
 		_hint.text = "The fastest enemies get a free turn."
@@ -289,10 +291,13 @@ func _refresh_tip(battle: Battle) -> void:
 		if battle.data.powers[arena.aiming].shape == "heal":
 			_tip.text = "Click a party card to heal"
 		else:
-			var area := battle.assess_area(m, arena.aiming, arena.aim_point)
+			var area: Dictionary = arena.aimed_area
+			if area.is_empty():
+				return
 			_tip.text = area.reason
 			if area.ok:
-				_tip.text = "Hits %d" % area.creatures.size()
+				_tip.text = "Hits %d" % area.creatures.filter(
+						func(h: Dictionary) -> bool: return arena.is_aimed_at(h.target)).size()
 				if not area.members.is_empty() and battle.rules.friendly_fire > 0:
 					_tip.text += "\nAlso hits " + ", ".join(area.members.map(
 							func(h: Dictionary) -> String: return h.target.name))
@@ -304,6 +309,9 @@ func _refresh_tip(battle: Battle) -> void:
 			_tip.text += " (in cover)"
 		_tip.text += "\n%.1f m away" % odds.distance
 	_tip.position = _tip.get_viewport().get_mouse_position() + Vector2(18, 14)
+	if arena.aims_with_camera():
+		_tip.text += "\nMouse to turn, click to choose, right click to cancel"
+		_tip.position = get_viewport().get_visible_rect().size * 0.5 + Vector2(24, 24)
 
 
 func _panel(root: Control, preset: Control.LayoutPreset, offset: Vector2) -> PanelContainer:

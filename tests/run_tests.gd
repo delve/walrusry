@@ -10,11 +10,12 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var only := args[0] if not args.is_empty() else ""
 	for method in get_method_list():
-		if method.name.begins_with("test_") and only in method.name:
+		if method.name.begins_with("test_") and (only == "" or only in method.name):
 			print(method.name)
 			call(method.name)
 	print("%d checks, %d failed" % [_checks, _failures])
-	quit(1 if _failures > 0 else 0)
+	# Running nothing at all is a failure too.
+	quit(1 if _failures > 0 or _checks == 0 else 0)
 
 
 func check(ok: bool, what: String) -> void:
@@ -551,6 +552,41 @@ func test_player_can_always_look_back() -> void:
 			if b.terrain.visible_points(view, c.pos, c.height) == 0:
 				unfair += 1
 	check(seen > 1000 and unfair == 0, "seen by %d, %d of them hidden from the player" % [seen, unfair])
+
+
+func test_combat_ends_after_two_calm_rounds() -> void:
+	var b := field([{rect = [0, 14, 40, 1], height = 4}], [foe("guard", 5, 5)])
+	var c := b.creatures[0]
+	c.home = Vector2(38, 2)
+	b._make_aware(c)
+	b.start_combat()
+	c.state = Creature.State.RETURNING
+	c.move = 0.5
+	var full_rounds := 0
+	for i in 8:
+		for m in b.party.members:
+			m.order = {type = "defend"}
+		if b.mode == Battle.Mode.ORDERS:
+			full_rounds += 1 if b.round_number > 1 else 0
+			b.confirm_orders()
+			run(b)
+	check(b.mode == Battle.Mode.EXPLORE and full_rounds == 2, "ends after two full rounds (%d)" % full_rounds)
+
+	b._make_aware(c)
+	b.start_combat()
+	c.state = Creature.State.RETURNING
+	for i in 2:
+		b.confirm_orders()
+		run(b)
+	b._make_aware(c)
+	b.confirm_orders()
+	run(b)
+	check(b.mode == Battle.Mode.ORDERS and b.calm_rounds == 0, "a new hunt starts the count again")
+	c.hp = 0
+	b.creatures.append(Creature.new("dummy", foe("dummy", 2, 2), "test", b.data))
+	b.confirm_orders()
+	run(b)
+	check(b.mode == Battle.Mode.EXPLORE, "ends at once when no enemy is left")
 
 
 func test_apex_never_gives_up() -> void:

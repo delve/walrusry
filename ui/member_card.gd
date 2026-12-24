@@ -35,7 +35,8 @@ func refresh() -> void:
 	var battle: Battle = arena.battle
 	_name.text = "%d %s · %s" % [battle.party.members.find(member) + 1, member.name, member.zone]
 	_name.add_theme_color_override("font_color",
-			Color("ffd23f") if member == arena.selected else Color.WHITE)
+			Color("ff6b5e") if arena.is_aimed_at(member)
+			else Color("ffd23f") if member == arena.selected else Color.WHITE)
 	_health.max_value = member.max_hp
 	_health.value = member.hp
 	_energy.max_value = maxf(1.0, member.max_energy)
