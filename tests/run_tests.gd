@@ -80,6 +80,8 @@ func test_empty_front_exposes_center() -> void:
 func test_cover() -> void:
 	var b := field([{rect = [17, 12, 6, 0.8], height = 1.1}], [foe("rusher", 20, 11)])
 	var wren := member(b, "Wren")
+	# Once the party has moved, a Marksman gets no help against cover.
+	b.moved = 1.0
 	var low := b.assess_attack(wren, b.creatures[0])
 	check(low.visible in [1, 2], "a low wall hides part of the target")
 	b.terrain.boxes.clear()
@@ -106,11 +108,13 @@ func test_blast_cover_and_friendly_fire() -> void:
 	check(area.creatures.size() == 1 and area.creatures[0].target == b.creatures[0], "walls stop a blast")
 	check(area.members.is_empty(), "a distant blast spares the party")
 	var near := b.assess_area(sio, "frag", Vector2(20, 16))
-	check(near.members.size() == 3, "a near blast catches the front zone only")
+	check(near.members.is_empty(), "a Channeler's own blast spares the most crowded zone")
+	var by_other := b.assess_area(member(b, "Brask"), "frag", Vector2(20, 16))
+	check(by_other.members.size() == 3, "anyone else's catches the front zone only")
 	var hit := {target = member(b, "Brask"), visible = 3}
 	var power := {damage = [23, 23]}
 	b._area_damage(power, hit, b.rules.friendly_fire)
-	check(member(b, "Brask").hp == 60 - 16, "friendly fire is 80% after armour")
+	check(member(b, "Brask").hp == member(b, "Brask").max_hp - 16, "friendly fire is 80% after armour")
 	b._area_damage(power, {target = b.creatures[2], visible = 1}, 1.0)
 	check(b.creatures[2].hp == 34 - 13, "cover reduces blast damage")
 
@@ -141,7 +145,10 @@ func test_moving_costs_the_slowest_turns() -> void:
 	b.set_movers(4)
 	var by_speed := b.party.members.duplicate()
 	by_speed.sort_custom(func(x: Member, y: Member) -> bool: return x.initiative < y.initiative)
-	check(range(8).all(func(i: int) -> bool: return by_speed[i].forfeited == (i < 4)), "the slowest give up turns")
+	var light := func(m: Member) -> bool: return not m.trait_with("light_feet").is_empty()
+	check(range(8).all(func(i: int) -> bool: return by_speed[i].forfeited == (i < 4 and not light.call(by_speed[i]))),
+			"the slowest give up turns, except the light on their feet")
+	var losing := b.party.members.filter(func(m: Member) -> bool: return m.forfeited).size()
 	for m in b.party.members:
 		m.order = {type = "defend"}
 	b.confirm_orders()
@@ -153,7 +160,7 @@ func test_moving_costs_the_slowest_turns() -> void:
 	check(absf(b.moved - 7.5) < 0.01, "steering stops at the budget")
 	b.end_party_move()
 	run(b)
-	check(b.party.members.filter(func(m: Member) -> bool: return m.defending).size() == 4, "the other four act")
+	check(b.party.members.filter(func(m: Member) -> bool: return m.defending).size() == 8 - losing, "the others act")
 
 
 func test_unused_move_gives_turns_back() -> void:
@@ -539,7 +546,7 @@ func test_invisible() -> void:
 	check(b.assess_area(member(b, "Sio"), "frag", Vector2(20, 14)).creatures.size() == 1, "but a blast still catches it")
 	b.use_while_exploring(member(b, "Wren"), {type = "power", id = "scan"})
 	check(b.senses.party_sees(c) and b.assess_attack(ione, c).ok, "a scan reveals it")
-	b.party.pass_time(41)
+	b.party.pass_time(60)
 	check(b.senses.is_hidden(c), "until it wears off")
 
 
@@ -735,3 +742,345 @@ func test_luring_bunches_the_pack() -> void:
 			run(b)
 	print("  most creatures under one blast: %d of 6" % best)
 	check(best >= 4, "one blast can catch most of the pack")
+
+
+# --- Characters --------------------------------------------------------------
+
+
+## A battle on an open floor with a ready-made party at some level.
+func field_with(party: String, level: int, creatures: Array, boxes: Array = []) -> Battle:
+	var data := GameData.new()
+	data.arena = {
+		size = [40, 40], start = {pos = [20, 20], facing_degrees = 0}, boxes = boxes,
+		groups = [{name = "test", creatures = creatures}]}
+	return Battle.new(data, 7, data.make_party(party, level))
+
+
+func hunt(b: Battle) -> void:
+	for c in b.creatures:
+		c.state = Creature.State.AWARE
+	b.start_combat()
+
+
+func test_data_fits_together() -> void:
+	var data := GameData.new()
+	for id: String in data.classes:
+		var job: Dictionary = data.classes[id]
+		check(job.skills.all(func(s: String) -> bool: return data.skills.has(s)), "%s has real skills" % id)
+		check(job.techniques.all(func(t: Dictionary) -> bool: return data.powers.has(t.id)), "%s has real techniques" % id)
+	for id: String in data.powers:
+		check(not data.powers[id].has("skill") or data.skills.has(data.powers[id].skill), "%s needs a real skill" % id)
+	for id: String in data.weapons:
+		check(data.skills.has(data.weapons[id].range), "%s has a skill" % id)
+	for id: String in data.parties:
+		check(data.parties[id].members.size() == 8, "%s has eight members" % id)
+		for sheet: Dictionary in data.parties[id].members:
+			var c := Character.new(data, sheet)
+			check(c.attribute_points == 0 and c.skill_points == 0, "%s spends exactly the starting points" % c.name)
+			for a: String in data.progression.attributes:
+				check(c.attribute(a) >= 1 and c.attribute(a) <= 10, "%s has a legal %s" % [c.name, a])
+		for level in range(1, 6):
+			for c in data.make_party(id, level):
+				check(c.level == level and c.attribute_points == 0 and c.skill_points == 0,
+						"%s starts at level %d with everything spent" % [c.name, level])
+
+
+func test_sheet_rules() -> void:
+	var data := GameData.new()
+	var c := Character.new(data, {"name": "X", "origin": "korr", "class": "bulwark", "weapon": "baton", "zone": "front"})
+	check(c.attribute("might") == 7 and c.attribute("agility") == 3, "origins change attributes")
+	check(c.max_health() == 30 + 7 * 4 and c.speed() == 8 and c.max_energy() == 8, "attributes set the numbers")
+	check(c.skill("guard") == 30 and c.skill("force") == 5, "class skills start higher")
+	check(c.skill_cap("force") == 50 and c.skill_cap("guard") == 100, "and go higher")
+	check(is_equal_approx(c.defence(false), 3 + 7.5) and is_equal_approx(c.defence(true), 3 + 1.25),
+			"guard helps against close attacks only")
+	check(not "patch" in c.powers(), "nobody starts with a power they lack the skill for")
+	c.change_skill("mending", 10)
+	check("patch" in c.powers(), "but anyone can learn to patch people up")
+	c.change_skill("mending", 11)
+	check(c.skill_points == 10, "points can't be overspent")
+	c.remake("human", "bulwark")
+	check(c.skill_cap("force") == 75, "humans adapt")
+	check(c.skill_points == 0 and c.attribute_points == 0, "a new origin spends the points again")
+	c.start_at_level(4)
+	check("challenge" in c.powers() and "shove" in c.powers(), "techniques come with levels")
+	c.xp = 10000
+	check(c.level_up() and c.level == 5 and not c.level_up(), "five levels")
+	check(c.attribute_points == 1 and c.skill_points == 10, "a level brings points to spend")
+
+
+func test_experience_and_practice() -> void:
+	var b := field_with("mixed", 1, [foe("guard", 20, 17.5)])
+	var ione := member(b, "Ione")
+	var c := b.creatures[0]
+	c.state = Creature.State.RETURNING
+	b._attack(ione, c, 0.0)
+	check(ione.practised.is_empty(), "an enemy that isn't hunting teaches nothing")
+	c.state = Creature.State.AWARE
+	var before := ione.character.skill("close")
+	for i in 5:
+		b._attack(ione, c, 0.0)
+	check(ione.character.skill("close") == before + 2, "a skill gains two points per fight at most")
+	member(b, "Tam").hp = 0
+	b.start_combat()
+	c.xp = 60
+	b._hurt(c, 1000, c.pos)
+	var health := ione.max_hp
+	b.confirm_orders()
+	run(b)
+	check(b.party.members.all(func(m: Member) -> bool: return m.character.level == 2),
+			"everyone levels up, those who are down included")
+	check(ione.max_hp == health + 4 and "lunge" in ione.powers, "a level brings health and a technique")
+
+
+func test_shelter() -> void:
+	var b := field_with("mixed", 1, [foe("rusher", 20, 17.7)])
+	var brask := member(b, "Brask")
+	var sio := member(b, "Sio")
+	var hit := func(target: Member) -> void: b._swing(b.creatures[0], target, 100.0, Vector2.ZERO, Vector2.ZERO)
+	hit.call(sio)
+	check(sio.hp < sio.max_hp and brask.hp == brask.max_hp, "nobody helps unless they defend")
+	brask.defending = true
+	var hp := sio.hp
+	hit.call(sio)
+	check(sio.hp == hp and brask.hp < brask.max_hp, "a defending Bulwark takes a neighbour's hit")
+	hit.call(sio)
+	check(sio.hp < hp, "but only one each round")
+	brask.sheltered = false
+	hp = member(b, "Wren").hp
+	hit.call(member(b, "Wren"))
+	check(member(b, "Wren").hp < hp, "the far side is out of its reach")
+	check(Party.are_neighbours("front", "left") and not Party.are_neighbours("left", "right"), "neighbours")
+
+
+func test_challenge_and_shove() -> void:
+	var b := field_with("mixed", 4, [foe("rusher", 17, 20, 90), foe("rusher", 20, 17.5), foe("apex", 23, 20, 270)])
+	var brask := member(b, "Brask")
+	hunt(b)
+	brask.order = {type = "power", id = "challenge"}
+	b._use_power(brask)
+	check(b.creatures.all(func(c: Creature) -> bool: return c.taunted_by == brask), "all three are challenged")
+	var side := b.creatures[0]
+	check(not b._is_in_place(side), "the one at the side has to come round")
+	b._creature_turn(side)
+	for i in 200:
+		if b._acting != null:
+			b._continue_creature(0.05)
+	check(b.party.zone_facing(side.pos) == "front", "and does")
+	check(side.taunted_by == null, "for one turn")
+	var front := b.creatures[1]
+	front.pos = Vector2(20, 17.5)
+	side.pos = Vector2(5, 5)
+	brask.order = {type = "power", id = "shove", target = front}
+	b._use_power(brask)
+	check(absf(front.pos.y - 13.5) < 0.2, "a shove sends it back 4 m (%.1f)" % front.pos.y)
+	b.creatures[2].pos = Vector2(20, 17)
+	var energy := brask.energy
+	brask.order = {type = "power", id = "shove", target = b.creatures[2]}
+	b._use_power(brask)
+	check(b.creatures[2].pos == Vector2(20, 17) and brask.energy == energy, "an Apex doesn't budge, which costs nothing")
+
+
+func test_light_feet() -> void:
+	var b := field_with("hunters", 1, [foe("rusher", 20, 5)])
+	hunt(b)
+	var light := b.party.members.filter(func(m: Member) -> bool: return m.character.job == "skirmisher")
+	b.set_movers(6)
+	check(not light.any(func(m: Member) -> bool: return m.forfeited), "Skirmishers can act after an 11 m move")
+	check(b.party.members.any(func(m: Member) -> bool: return m.forfeited), "others can't")
+	b.set_movers(8)
+	check(light.all(func(m: Member) -> bool: return m.forfeited), "a full move costs them too")
+	b.set_movers(0)
+	var c := b.creatures[0]
+	c.pos = Vector2(20, 17.7)
+	var vex: Member = light[0]
+	vex.zone = "rear"
+	vex.order = {type = "zone", zone = "right"}
+	b._member_turn(vex)
+	check(vex.zone == "right" and vex in b._waiting, "changing zone leaves it ready to attack")
+
+
+func test_lunge_opportunist_and_pin() -> void:
+	var b := field_with("hunters", 4, [foe("rusher", 20, 17.7)])
+	hunt(b)
+	var c := b.creatures[0]
+	c.hp = 1000
+	c.max_hp = 1000
+	b.rules.max_hit = 100
+	b.rules.min_hit = 100
+	var vex := member(b, "Vex")
+	vex.zone = "center"
+	check(not b.assess_attack(vex, c).ok and b.assess_attack(vex, c, b.data.powers.lunge).ok, "a lunge reaches from the center")
+	vex.order = {type = "power", id = "lunge", target = c}
+	b._use_power(vex)
+	check(c.hp < 1000 and vex.energy == vex.max_energy - 2, "and hits")
+	vex.zone = "front"
+	vex.weapon = {range = "close", damage = [10, 10]}
+	var expected := 10 + vex.damage_bonus
+	for behind: bool in [false, true]:
+		c.facing = 0.0 if behind else PI
+		c.hp = 1000
+		vex.energy = 10
+		vex.order = {type = "power", id = "opportunist", target = c}
+		b._use_power(vex)
+		check(c.hp == 1000 - (expected * (2 if behind else 1) - 1), "opportunist, %s" % ["behind" if behind else "in front"])
+		check(vex.energy == (7 if behind else 10), "which only costs energy when it works")
+	var ash := member(b, "Ash")
+	ash.order = {type = "power", id = "pin", target = c}
+	b._use_power(ash)
+	check(c.slowed == 0.5, "a pinned creature is slowed")
+	b._creature_turn(c)
+	check(b._allowance == c.move / 2 and c.slowed == 1.0, "for one move")
+
+
+func test_steady_and_living_cover() -> void:
+	var b := field([{rect = [17, 12, 6, 0.8], height = 1.1}], [foe("shooter", 20, 11)])
+	var c := b.creatures[0]
+	var still: float = b.assess_attack(member(b, "Wren"), c).chance
+	b.moved = 1.0
+	check(is_equal_approx(b.assess_attack(member(b, "Wren"), c).chance, still - 20), "holding still beats a step of cover")
+	var open := field([], [foe("shooter", 20, 11), foe("rusher", 20, 17.7)])
+	var shooter := open.creatures[0]
+	var covered: float = open.assess_strike(shooter, member(open, "Sio")).chance
+	member(open, "Brask").zone = "rear"
+	check(is_equal_approx(open.assess_strike(shooter, member(open, "Sio")).chance, covered + 20), "a Korr in front gives cover")
+	member(open, "Brask").zone = "front"
+	var front: float = open.assess_strike(shooter, member(open, "Ione")).chance
+	member(open, "Brask").hp = 0
+	check(is_equal_approx(open.assess_strike(shooter, member(open, "Ione")).chance, front), "but not to its own zone")
+
+
+func test_overwatch() -> void:
+	# A wall hides the rusher until it comes round the end.
+	var b := field_with("wall", 2, [foe("rusher", 12, 10, 90)], [{rect = [0, 14, 17, 1], height = 4}])
+	hunt(b)
+	var c := b.creatures[0]
+	c.hp = 200
+	b.rules.max_hit = 100
+	b.rules.min_hit = 100
+	var pell := member(b, "Pell")
+	pell.order = {type = "power", id = "overwatch"}
+	b._use_power(pell)
+	check(pell.watching and pell.watched.is_empty(), "nothing in view yet")
+	c.last_known = b.party.pos
+	c.path = b.terrain.find_path(c.pos, Vector2(20, 17), c.radius)
+	b._acting = c
+	b._allowance = 30.0
+	var shot_at := Vector2.ZERO
+	for i in 100:
+		if b._acting != null and shot_at == Vector2.ZERO:
+			b._continue_creature(0.05)
+			if c.hp < 200:
+				shot_at = c.pos
+	check(shot_at != Vector2.ZERO and shot_at.y < 16, "it is shot on the way (%s)" % shot_at)
+	check(not pell.watching and not c.path.is_empty(), "once, and it keeps coming")
+	pell.order = {type = "power", id = "overwatch"}
+	pell.energy = 10
+	b._use_power(pell)
+	check(c in pell.watched, "one already in view doesn't set it off")
+
+
+func test_decoy() -> void:
+	var wall := [{rect = [0, 14, 30, 1], height = 4}]
+	var b := field_with("wall", 2, [foe("rusher", 10, 6, 0), foe("rusher", 13, 6, 0), foe("flanker", 16, 6, 0)], wall)
+	b.party.pos = Vector2(34, 20)
+	b.party.noise = 0
+	var sarn := member(b, "Sarn")
+	var place := Vector2(34, 8)
+	check(b.assess_area(sarn, "decoy", place).ok, "it can be thrown past the wall's end")
+	b._decoy({noise = 40.0}, place)
+	check(b.creatures[0].state == Creature.State.AWARE and b.creatures[2].state == Creature.State.IDLE,
+			"it wakes creatures, but not flankers")
+	var start := b.creatures[0].pos.distance_to(place)
+	for i in 60:
+		if b.mode == Battle.Mode.EXPLORE:
+			b.tick(0.05)
+	var left := b.creatures[0].pos.distance_to(place)
+	check(left < start - 10.0, "and they go to look (%.1f m closer)" % (start - left))
+	var seen := field_with("wall", 2, [foe("rusher", 20, 10)])
+	hunt(seen)
+	seen.creatures[0].last_known = seen.party.pos
+	seen._decoy({noise = 40.0}, Vector2(5, 5))
+	check(seen.creatures[0].last_known == seen.party.pos, "one that sees the party isn't fooled")
+
+
+func test_widen_and_strength() -> void:
+	var b := field_with("wall", 4, [foe("rusher", 20, 10), foe("rusher", 24.5, 10)])
+	var sarn := member(b, "Sarn")
+	sarn.energy = 20
+	check(b.assess_area(sarn, "frag", Vector2(20, 10)).creatures.size() == 1, "a normal blast catches one")
+	var wide := b.assess_area(sarn, "frag", Vector2(20, 10), true)
+	check(wide.creatures.size() == 2 and wide.power.cost == 8, "a widened one both, for 3 more energy")
+	check(b.data.powers.frag.cost == 5, "the original stays as it was")
+	check(b.power_for(member(b, "Hale"), "frag", true).cost == 5, "only Channelers can widen")
+	check(is_equal_approx(sarn.character.power_strength(b.data.powers.frag), 1.0 + sarn.character.skill("force") / 200.0),
+			"Force makes powers stronger")
+
+
+func test_keen_ears() -> void:
+	for deaf: bool in [false, true]:
+		var b := field_with("hunters", 1, [foe("prowler", 20, 38, 0)])
+		b.party.deafened = 100.0 if deaf else 0.0
+		b._make_aware(b.creatures[0])
+		for i in 600:
+			if b.mode == Battle.Mode.EXPLORE:
+				b.tick(0.05)
+		check(b.in_combat() and b.ambushed == deaf, "Vesh hear a prowler coming, %s" % ["but not when deafened" if deaf else "so no ambush"])
+	var round_corner := field_with("hunters", 1, [foe("prowler", 17.5, 13, 90)], [{rect = [10, 15, 9, 1], height = 4}])
+	round_corner._make_aware(round_corner.creatures[0])
+	for i in 600:
+		if round_corner.mode == Battle.Mode.EXPLORE:
+			round_corner.steer(Vector2(0, 1) if round_corner.party.pos.y > 14 else Vector2.ZERO, 0, false, 0.05)
+			round_corner.tick(0.05)
+	check(round_corner.in_combat() and not round_corner.ambushed, "nor can one waiting round a corner")
+
+
+## Plays the Luring room with one party and adds up what happened.
+func fight_the_pack(party: String, battle_seed: int, totals: Dictionary) -> void:
+	var data := GameData.new()
+	var b := Battle.new(data, battle_seed, data.make_party(party, 4))
+	b.effect.connect(func(kind: String, info: Dictionary) -> void:
+		if kind == "hit" and info.target is Creature:
+			totals["area" if info.area else "weapon"] += info.amount)
+	# The wall waits in the hall beside the door. The hunters walk in.
+	b.party.pos = Vector2(42, 12) if party == "hunters" else Vector2(46, 22.5)
+	b.party.facing = 0.0 if party == "hunters" else -PI / 2
+	var pack := b.creatures.filter(func(c: Creature) -> bool: return c.group == "Luring")
+	for c: Creature in pack:
+		b._make_aware(c)
+	for i in 20000:
+		match b.mode:
+			Battle.Mode.ORDERS:
+				Pilot.orders(b, party)
+				b.confirm_orders()
+				totals.rounds += 1
+			Battle.Mode.STEER:
+				var goal := Pilot.destination(b)
+				for step in 40:
+					walk_to(b, goal, true, 0.05)
+				Pilot.face(b)
+				totals.moved += b.moved
+				b.end_party_move()
+			_:
+				b.tick(0.05)
+		if b.party.living().is_empty() or not pack.any(func(c: Creature) -> bool: return c.is_up()):
+			break
+	totals.wins += 0 if pack.any(func(c: Creature) -> bool: return c.is_up()) else 1
+	for m in b.party.members:
+		totals.hurt += m.max_hp - m.hp
+
+
+## What step 3 is for: two parties play the same fight differently.
+func test_two_parties_play_differently() -> void:
+	var results: Dictionary = {}
+	for party: String in ["wall", "hunters"]:
+		var totals := {wins = 0, rounds = 0, moved = 0.0, area = 0.0, weapon = 0.0, hurt = 0.0}
+		for battle_seed in range(1, 11):
+			fight_the_pack(party, battle_seed, totals)
+		totals.area_share = totals.area / (totals.area + totals.weapon)
+		print("  %s: won %d of 10, %.1f rounds, moved %.0f m, %d%% area damage, lost %d health per fight" % [party,
+				totals.wins, totals.rounds / 10.0, totals.moved / 10, totals.area_share * 100, totals.hurt / 10])
+		check(totals.wins >= 8, "%s can win" % party)
+		results[party] = totals
+	check(results.wall.area_share > 0.6 and results.hunters.area_share < 0.5, "one relies on area powers, the other doesn't")
+	check(results.hunters.moved > 20.0 and results.wall.moved == 0.0, "and only one keeps moving")

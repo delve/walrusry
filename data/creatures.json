@@ -1,6 +1,7 @@
 {
   "rusher": {
     "name": "Rusher",
+    "xp": 10,
     "behaviour": "rush",
     "hp": 34,
     "speed": 10,
@@ -18,6 +19,7 @@
   },
   "shooter": {
     "name": "Shooter",
+    "xp": 10,
     "behaviour": "shoot",
     "hp": 26,
     "speed": 11,
@@ -35,6 +37,7 @@
   },
   "flanker": {
     "name": "Flanker",
+    "xp": 15,
     "behaviour": "flank",
     "hp": 34,
     "speed": 16,
@@ -52,6 +55,8 @@
   },
   "apex": {
     "name": "Apex",
+    "xp": 80,
+    "heavy": true,
     "behaviour": "rush",
     "hp": 130,
     "speed": 9,
@@ -69,6 +74,7 @@
   },
   "guard": {
     "name": "Guard",
+    "xp": 20,
     "behaviour": "rush",
     "hp": 90,
     "speed": 10,
@@ -87,6 +93,7 @@
   },
   "prowler": {
     "name": "Prowler",
+    "xp": 15,
     "behaviour": "flank",
     "hp": 32,
     "speed": 17,
@@ -105,6 +112,7 @@
   },
   "phantom": {
     "name": "Phantom",
+    "xp": 20,
     "behaviour": "flank",
     "hp": 24,
     "speed": 14,
@@ -124,6 +132,7 @@
   },
   "howler": {
     "name": "Howler",
+    "xp": 15,
     "behaviour": "shoot",
     "hp": 30,
     "speed": 12,
@@ -143,6 +152,7 @@
   },
   "dummy": {
     "name": "Dummy",
+    "xp": 0,
     "behaviour": "still",
     "hp": 60,
     "speed": 1,

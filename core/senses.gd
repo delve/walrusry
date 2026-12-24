@@ -48,7 +48,9 @@ func party_sees(c: Creature) -> bool:
 
 
 func party_hears(c: Creature) -> bool:
-	return c.moving and not is_silent(c) and _carries(c.loudness(), c)
+	if not c.moving or is_silent(c):
+		return false
+	return _carries(maxf(c.loudness(), _keen_distance() if c.quiet else 0.0), c)
 
 
 ## Invisible creatures can't be seen by anyone unless something reveals them.
@@ -58,7 +60,16 @@ func is_hidden(c: Creature) -> bool:
 
 ## To a deafened party every creature is silent.
 func is_silent(c: Creature) -> bool:
-	return c.quiet or party.deafened > 0.0
+	return (c.quiet and not is_noticed_by_keen_ears(c)) or party.deafened > 0.0
+
+
+## Keen ears notice even quiet creatures, and even ones that stand still.
+func is_noticed_by_keen_ears(c: Creature) -> bool:
+	return party.deafened <= 0.0 and c.pos.distance_to(party.pos) <= _keen_distance()
+
+
+func _keen_distance() -> float:
+	return party.trait_with("keen_ears").get("distance", 0.0)
 
 
 ## A clear line from the middle of the party, in any direction.
@@ -84,9 +95,13 @@ func anyone_sees(c: Creature) -> bool:
 ## Whether a sound that carries this far in the open passes between the party
 ## and a creature. Works both ways.
 func _carries(distance: float, c: Creature) -> bool:
-	var gap := c.pos.distance_to(party.pos)
+	return sound_reaches(distance, party.zone_eye("center"), c)
+
+
+func sound_reaches(distance: float, from: Vector3, c: Creature) -> bool:
+	var gap := c.pos.distance_to(Vector2(from.x, from.z))
 	if gap > distance:
 		return false
 	if gap <= distance * float(rules.wall_muffling):
 		return true
-	return terrain.line_clear(c.eye(), party.zone_eye("center"))
+	return terrain.line_clear(c.eye(), from)

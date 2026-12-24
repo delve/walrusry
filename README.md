@@ -16,11 +16,17 @@ Open the folder in [Godot 4.8](https://godotengine.org/download) and press F5.
 | Right mouse drag | Turn, or look around while the clock is stopped |
 | Space | The main button: attack first, play the round, interrupt, or finish moving |
 | 1 to 8 | Choose a character |
+| K | Characters: spend points while exploring |
+| V | Widen the next area power (Channelers from level 4) |
 | Click an enemy, F, G, C | Attack it, attack the best target, defend, use a power |
 | While aiming a cone or line | Move the mouse to turn, click to choose, right click or Esc to cancel |
 | [ and ] | Spend fewer or more turns on moving the party |
 | R | Rolling combat: rounds don't stop for orders |
 | T, Tab, mouse wheel | Playback speed, overhead view, overhead zoom |
+
+You start by making a party: pick a ready-made one and a level, change anyone you
+like, and press Start. Try the wall and the hunters in the Luring room to see how
+differently two parties play the same fight.
 
 ### The rooms
 
@@ -38,11 +44,12 @@ From the start, with the hall ahead of you:
 
 ## Code
 
-- `data/`: characters, weapons, powers, creatures, the map and every
+- `data/`: origins, classes, skills, ready-made parties, weapons, powers, creatures, the map and every
   tunable number. Changing the genre or the balance starts here.
 - `core/`: the rules and the simulation. It never touches the scene tree.
   `battle.gd` is the place to start, and `senses.gd` decides who sees and hears
-  whom.
+  whom. `character.gd` is the character sheet, and `member.gd` is that character
+  in the field.
 - `ui/`: drawing, input and the HUD.
 - `tests/`: rule checks that run without a window:
 
