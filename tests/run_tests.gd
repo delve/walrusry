@@ -214,6 +214,57 @@ func test_flankers_stay_in_the_fight() -> void:
 		check(engaged and moved < 0.01, "%s stays once in reach (moved %.1f m)" % [kind, moved])
 
 
+func test_guards_turn_back_together() -> void:
+	var b := field([], [foe("guard", 20, 17), foe("guard", 20, 6), foe("guard", 28, 6)])
+	for c in b.creatures:
+		c.state = Creature.State.AWARE
+		c.home = c.pos + Vector2(27, 0)
+	var states := func() -> Array: return b.creatures.map(func(c: Creature) -> int: return c.state)
+	b._track(b.creatures[1])
+	check(states.call().all(func(s: int) -> bool: return s == Creature.State.AWARE),
+			"nobody leaves while one is up against the party")
+	b.creatures[0].pos = Vector2(20, 8)
+	b.creatures[2].home = b.creatures[2].pos + Vector2(20, 0)
+	b._track(b.creatures[1])
+	check(states.call().all(func(s: int) -> bool: return s == Creature.State.AWARE),
+			"or while one is still within its leash")
+	b.creatures[2].home = b.creatures[2].pos + Vector2(27, 0)
+	b._track(b.creatures[1])
+	check(states.call().all(func(s: int) -> bool: return s == Creature.State.RETURNING), "then all leave at once")
+
+
+## Back away down the hall in front of the guards, then stand and fight well past
+## their leash: none of them may walk out on it.
+func test_guards_finish_a_fight() -> void:
+	for battle_seed in range(1, 9):
+		var b := Battle.new(GameData.new(), battle_seed)
+		b.party.pos = Vector2(74, 20.5)
+		b.party.facing = PI / 2
+		var guards := b.creatures.filter(func(c: Creature) -> bool: return c.group == "Guards")
+		for c: Creature in guards:
+			b._make_aware(c)
+		b.start_combat()
+		var stand := Vector2(44, 22.5)
+		var left := 0
+		var farthest := 0.0
+		for i in 12:
+			for m in b.party.members:
+				m.order = {type = "defend"}
+				m.hp = m.max_hp
+			b.set_movers(4 if b.party.pos.distance_to(stand) > 1 else 0)
+			b.confirm_orders()
+			run(b)
+			if b.mode == Battle.Mode.STEER:
+				for step in 60:
+					walk_to(b, stand, false, 0.05)
+				b.end_party_move()
+				run(b)
+			for c: Creature in guards:
+				left += 1 if c.state != Creature.State.AWARE else 0
+				farthest = maxf(farthest, c.pos.distance_to(c.home))
+		check(left == 0 and farthest > 26, "seed %d: all stay (%d left, %.0f m from home)" % [battle_seed, left, farthest])
+
+
 func test_guards_call_for_help() -> void:
 	var b := field([{rect = [14, 8, 1, 8], height = 4}, {rect = [25, 8, 1, 8], height = 4}],
 			[foe("guard", 20, 10, 0), foe("guard", 10, 12, 0), foe("guard", 30, 12, 0)])
@@ -347,7 +398,7 @@ func test_notice_and_give_up() -> void:
 	b.creatures[0].pos = Vector2(4, 4)
 	c.home = Vector2(12, 4)
 	b.terrain.add_box(AABB(Vector3(0, 0, 14), Vector3(40, 4, 1)))
-	for i in 6:
+	for i in 12:
 		if b.mode == Battle.Mode.ORDERS:
 			b.confirm_orders()
 			run(b)

@@ -81,7 +81,7 @@
     "move": 9.0,
     "sight": 17.0,
     "color": "b8893b",
-    "pursuit": {"search_rounds": 1, "leash": 13.0},
+    "pursuit": {"search_rounds": 2, "leash": 26.0},
     "noise": 12
   },
   "prowler": {

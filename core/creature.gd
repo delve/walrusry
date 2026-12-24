@@ -32,6 +32,10 @@ var last_known: Vector2
 var trail_heading := Vector2.ZERO
 ## The last group sighting this creature has been told about.
 var trail_stamp := 0
+## Rounds spent running to where the party was last sensed. Searching, and with
+## it the patience to go on, only starts there.
+var chase_rounds := 0
+var at_trail_end := false
 var rounds_lost := 0
 ## Real-time hunting only: seconds to the next decision, and since losing track.
 var think_time := 0.0

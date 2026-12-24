@@ -209,10 +209,14 @@ going.
 
 | Setting | What it does |
 | --- | --- |
-| `search_rounds` | How long it searches after losing track. While exploring, 4 seconds count as a round. |
-| `leash` | Turns back this far from its post |
+| `search_rounds` | How long it searches once it reaches the place where the party was last sensed. It gets there first, taking up to 5 rounds (`longest_chase`). While exploring, 4 seconds count as a round. |
+| `leash` | Turns back this far from its post, but never alone (see below) |
 | `tracks` | Follows your real position while it searches |
 | `never_gives_up` | Always knows where you are |
+
+**Turning back together.** Leashed creatures stay as long as any hunter in their
+group is still within its leash or within 6 m of the party
+(`engaged_distance`). When none is, they all turn back at once.
 
 A creature that gives up goes home and ignores the party on the way, unless it
 or a member of its group nearby is attacked. It heals quickly: a quarter of its health per round, or 12% per second
@@ -224,7 +228,7 @@ luring one away and finishing it does.
 | Kind | Fights by | Special |
 | --- | --- | --- |
 | Rusher | Rushing | Searches for 3 rounds |
-| Guard | Rushing | Tough. Leashed to 13 m, searches for 1 round |
+| Guard | Rushing | Tough. Leashed to 26 m, searches for 2 rounds |
 | Shooter | Shooting | Leashed to 14 m |
 | Flanker | Flanking | Tracks you for 4 rounds |
 | Prowler | Flanking | Quiet |

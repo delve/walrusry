@@ -457,9 +457,7 @@ func _record_sighting(c: Creature) -> void:
 ## A group hunts together: while one of them senses the party, all of them know
 ## where it is.
 func _group_senses_party(c: Creature) -> bool:
-	return living_creatures().any(func(other: Creature) -> bool:
-		return other.group == c.group and other.state == Creature.State.AWARE \
-				and senses.creature_senses_party(other))
+	return _hunters_with(c).any(senses.creature_senses_party)
 
 
 func _make_aware(c: Creature) -> void:
@@ -470,7 +468,7 @@ func _make_aware(c: Creature) -> void:
 	_calm_start = false
 	c.state = Creature.State.AWARE
 	c.last_known = party.pos
-	c.rounds_lost = 0
+	_restart_chase(c)
 	c.think_time = 0.0
 	c.lost_time = 0.0
 	c.path.clear()
@@ -889,25 +887,58 @@ func _track(c: Creature, searched := true) -> void:
 		_alert(c)
 		_record_sighting(c)
 		c.last_known = party.pos
-		c.rounds_lost = 0
+		_restart_chase(c)
 	elif not trail.is_empty() and trail.stamp != c.trail_stamp:
 		c.last_known = trail.pos
 		c.trail_heading = trail.heading
 		c.trail_stamp = trail.stamp
+		_restart_chase(c)
+		c.rounds_lost = 1
+	elif searched and not c.at_trail_end and not c.pursuit.get("tracks", false) \
+			and c.chase_rounds < int(rules.longest_chase) and c.pos.distance_to(c.last_known) > 3.0:
+		c.chase_rounds += 1
 		c.rounds_lost = 1
 	elif searched or c.rounds_lost == 0:
 		c.rounds_lost += 1
+		c.at_trail_end = c.at_trail_end or searched
 	if c.pursuit.get("never_gives_up", false):
 		c.last_known = party.pos
 		return
 	if c.pursuit.get("tracks", false):
 		c.last_known = party.pos
-	var too_far: bool = c.pursuit.has("leash") and c.pos.distance_to(c.home) > float(c.pursuit.leash)
-	if too_far or c.rounds_lost > int(c.pursuit.get("search_rounds", 0)):
-		c.state = Creature.State.RETURNING
-		c.path.clear()
-		if in_combat() or senses.party_sees(c):
-			logged.emit("%s gives up the chase." % display_name(c))
+	if _group_is_leashed(c):
+		for other in _hunters_with(c):
+			_give_up(other)
+	elif c.rounds_lost > int(c.pursuit.get("search_rounds", 0)):
+		_give_up(c)
+
+
+func _restart_chase(c: Creature) -> void:
+	c.rounds_lost = 0
+	c.chase_rounds = 0
+	c.at_trail_end = false
+
+
+func _give_up(c: Creature) -> void:
+	c.state = Creature.State.RETURNING
+	c.path.clear()
+	if in_combat() or senses.party_sees(c):
+		logged.emit("%s gives up the chase." % display_name(c))
+
+
+## Everyone in this creature's group who is hunting, itself included.
+func _hunters_with(c: Creature) -> Array[Creature]:
+	return living_creatures().filter(func(other: Creature) -> bool:
+		return other.group == c.group and other.state == Creature.State.AWARE)
+
+
+## Leashed creatures turn back together: only when all of the group's hunters
+## are too far from home and none of them is up against the party.
+func _group_is_leashed(c: Creature) -> bool:
+	return _hunters_with(c).all(func(other: Creature) -> bool:
+		return other.pursuit.has("leash") \
+				and other.pos.distance_to(other.home) > float(other.pursuit.leash) \
+				and _gap(other) > float(rules.engaged_distance))
 
 
 func _plan_move(c: Creature) -> void:
@@ -1002,7 +1033,7 @@ func _continue_creature(delta: float) -> void:
 		return
 	if c.rounds_lost > 0 and senses.creature_senses_party(c):
 		c.last_known = party.pos
-		c.rounds_lost = 0
+		_restart_chase(c)
 	if c.rounds_lost == 0:
 		c.facing = Angles.from_dir(party.pos - c.pos)
 		var victim := _pick_victim(c)

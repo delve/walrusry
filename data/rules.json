@@ -24,6 +24,8 @@
   "ambush_minimum": 3,
   "ambush_distance": 6.0,
   "ambush_distance_ranged": 12.0,
+  "longest_chase": 5,
+  "engaged_distance": 6.0,
   "calm_rounds": 2,
   "seconds_per_round": 6.0,
   "hunt_speed": 5.5,

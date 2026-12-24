@@ -102,7 +102,7 @@
     },
     {
       "name": "Guards",
-      "hint": "Guards call each other for help. They turn back once they are 13 m from their post and heal quickly, so finish one before it gets home.",
+      "hint": "Guards call each other for help. They turn back together once they are all 26 m from their posts and heal quickly, so finish one before it gets home.",
       "origin": [68, 0], "size": [16, 18],
       "boxes": [
         {"rect": [5, 14, 6, 0.8], "height": 4},
