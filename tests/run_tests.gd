@@ -214,6 +214,17 @@ func test_flankers_stay_in_the_fight() -> void:
 		check(engaged and moved < 0.01, "%s stays once in reach (moved %.1f m)" % [kind, moved])
 
 
+func test_guards_give_up_first() -> void:
+	var kinds := GameData.new().creatures
+	var guard: Dictionary = kinds.guard.pursuit
+	for kind: String in kinds:
+		var pursuit: Dictionary = kinds[kind].pursuit
+		if kind == "guard" or kinds[kind].behaviour == "still" or pursuit.get("never_gives_up", false):
+			continue
+		check(pursuit.search_rounds > guard.search_rounds and pursuit.get("leash", INF) > guard.leash,
+				"%s goes farther and searches longer than a guard" % kind)
+
+
 func test_guards_turn_back_together() -> void:
 	var b := field([], [foe("guard", 20, 17), foe("guard", 20, 6), foe("guard", 28, 6)])
 	for c in b.creatures:

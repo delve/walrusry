@@ -225,16 +225,19 @@ luring one away and finishing it does.
 
 **Kinds**
 
-| Kind | Fights by | Special |
-| --- | --- | --- |
-| Rusher | Rushing | Searches for 3 rounds |
-| Guard | Rushing | Tough. Leashed to 26 m, searches for 2 rounds |
-| Shooter | Shooting | Leashed to 14 m |
-| Flanker | Flanking | Tracks you for 4 rounds |
-| Prowler | Flanking | Quiet |
-| Phantom | Flanking | Quiet and invisible |
-| Howler | Shooting | Keen hearing. Shrieks when it notices you, through walls too: deafens the party for 30 seconds and wakes its group. |
-| Apex | Rushing | Never gives up |
+Guards are the first to give up, because their job is to guard. Every other kind
+goes farther and searches longer. Listed from the least persistent to the most:
+
+| Kind | Fights by | Chases | Searches | Special |
+| --- | --- | --- | --- | --- |
+| Guard | Rushing | 26 m | 2 rounds | Tough |
+| Shooter | Shooting | 40 m | 3 rounds | |
+| Howler | Shooting | Any distance | 3 rounds | Keen hearing. Shrieks when it notices you, through walls too: deafens the party for 30 seconds and wakes its group. |
+| Rusher | Rushing | Any distance | 4 rounds | |
+| Phantom | Flanking | Any distance | 4 rounds | Quiet and invisible |
+| Prowler | Flanking | Any distance | 5 rounds | Quiet |
+| Flanker | Flanking | Any distance | 6 rounds | Knows your real position while it searches |
+| Apex | Rushing | Any distance | Never gives up | |
 
 ## Set aside for later
 
