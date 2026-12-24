@@ -1,6 +1,8 @@
 class_name Party
 extends RefCounted
-## The party is one circular body. Members stand in five zones inside it.
+## The party walks as if it were one person: only a small footprint touches
+## walls. Members stand in five zones around it, and squeeze up near walls.
+## Enemies are kept out of the full radius.
 
 const ZONES: Array[String] = ["front", "left", "right", "rear", "center"]
 const EYE_HEIGHT := 1.6
@@ -10,6 +12,8 @@ var members: Array[Member] = []
 var pos: Vector2
 var facing: float
 var radius: float
+var footprint: float
+var terrain: Terrain
 
 
 func living() -> Array[Member]:
@@ -25,6 +29,10 @@ func living_in_zone(zone: String) -> Array[Member]:
 
 
 func zone_pos(zone: String) -> Vector2:
+	return terrain.stop_at_walls(pos, _open_zone_pos(zone), 0.25)
+
+
+func _open_zone_pos(zone: String) -> Vector2:
 	var forward := Angles.to_dir(facing)
 	var right := Angles.to_right(facing)
 	match zone:
@@ -47,7 +55,7 @@ func member_pos(m: Member) -> Vector2:
 	var along := Angles.to_right(facing)
 	if m.zone == "left" or m.zone == "right":
 		along = Angles.to_dir(facing)
-	return zone_pos(m.zone) + along * offset
+	return terrain.stop_at_walls(pos, _open_zone_pos(m.zone) + along * offset, 0.25)
 
 
 func zone_facing(point: Vector2) -> String:

@@ -25,6 +25,39 @@ func hits_circle(pos: Vector2, radius: float) -> bool:
 	return false
 
 
+## Moves a body out of any wall it overlaps, so that walking into walls and
+## corners slides along them.
+func push_out(pos: Vector2, radius: float) -> Vector2:
+	for attempt in 3:
+		var moved := false
+		for b in boxes:
+			var nearest := Vector2(
+				clampf(pos.x, b.position.x, b.end.x), clampf(pos.y, b.position.z, b.end.z))
+			var away := pos - nearest
+			var distance := away.length()
+			if distance < radius and distance > 0.0:
+				pos = nearest + away / distance * (radius + 0.0005)
+				moved = true
+		if not moved:
+			break
+	return pos
+
+
+## The point to, or the last free spot on the way there if a wall is between.
+func stop_at_walls(from: Vector2, to: Vector2, margin: float) -> Vector2:
+	var length := from.distance_to(to)
+	if length < 0.001:
+		return to
+	var dir := (to - from) / length
+	var beyond := from + dir * (length + margin)
+	var free := length + margin
+	for b in boxes:
+		var hit: Variant = b.intersects_segment(Vector3(from.x, 0.1, from.y), Vector3(beyond.x, 0.1, beyond.y))
+		if hit != null:
+			free = minf(free, from.distance_to(Vector2(hit.x, hit.z)))
+	return from + dir * maxf(0.0, free - margin)
+
+
 func line_clear(from: Vector3, to: Vector3) -> bool:
 	for b in boxes:
 		if b.intersects_segment(from, to) != null:

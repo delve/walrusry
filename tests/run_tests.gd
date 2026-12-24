@@ -171,6 +171,32 @@ func test_interrupt() -> void:
 	check(changed.zone != before, "the new order is followed")
 
 
+## Walks the party and returns how far it got.
+func walk(b: Battle, direction: Vector2, seconds: float) -> float:
+	var from := b.party.pos
+	for i in roundi(seconds * 60):
+		b.steer(direction, 0, false, 1.0 / 60)
+	return from.distance_to(b.party.pos)
+
+
+func test_party_walks_like_one_person() -> void:
+	var gap := field([{rect = [0, 15, 19.5, 1], height = 4}, {rect = [20.5, 15, 19.5, 1], height = 4}])
+	check(walk(gap, Vector2(0, 1), 3) > 11.9, "fits through a 1 m gap")
+	var corner := field([{rect = [20.1, 15, 4, 4], height = 4}])
+	check(walk(corner, Vector2(0, 1), 3) > 11.0, "slips round a corner it clips")
+	var wall := field([{rect = [0, 15, 40, 1], height = 4}])
+	walk(wall, Vector2(0, 1), 3)
+	check(absf(wall.party.pos.y - 16.4) < 0.01, "walks right up to a wall")
+	var slid := walk(wall, Vector2(1, 1).normalized(), 2)
+	check(slid > 8 * 0.7, "slides along the wall at an angle")
+	for zone in Party.ZONES:
+		check(not wall.terrain.hits_circle(wall.party.zone_pos(zone), 0.05), "%s zone stays out of the wall" % zone)
+	var c := field([], [foe("rusher", 20.3, 14, 0)])
+	c.mode = Battle.Mode.EXPLORE
+	walk(c, Vector2(0, 1), 4)
+	check(c.party.pos.y < 13, "slides round a creature")
+
+
 func test_notice_and_give_up() -> void:
 	var wall := [{rect = [0, 14, 30, 1], height = 4}]
 	var b := field(wall, [foe("shooter", 35, 6)])

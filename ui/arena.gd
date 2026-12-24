@@ -20,6 +20,9 @@ var aim_point := Vector2.ZERO
 var _camera := Camera3D.new()
 var _look := 0.0
 var _zoom := 20.0
+## 1 while the camera glides between views, falling to 0.
+var _glide := 0.0
+var _was_overhead := false
 var _hud: Hud
 var _bodies := Node3D.new()
 var _creature_nodes: Dictionary = {}
@@ -482,7 +485,13 @@ func _place_camera(delta: float) -> void:
 	else:
 		goal.basis = Basis.from_euler(Vector3(-0.12, -heading, 0))
 		goal.origin = Vector3(p.x, 1.75, p.y)
-	_camera.transform = _camera.transform.interpolate_with(goal, minf(1.0, delta * 14))
+	if overhead != _was_overhead:
+		_was_overhead = overhead
+		_glide = 1.0
+	_glide = move_toward(_glide, 0.0, delta * 3.0)
+	# Outside a glide the camera is locked to the party, so steering has no lag.
+	_camera.transform = goal if _glide == 0.0 else \
+			_camera.transform.interpolate_with(goal, 1.0 - _glide * exp(-delta * 10.0))
 
 
 func _on_effect(kind: String, info: Dictionary) -> void:

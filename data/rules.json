@@ -2,6 +2,7 @@
   "friendly_fire": 0.8,
   "interrupt_after": 0.5,
   "party_radius": 1.5,
+  "party_footprint": 0.4,
   "walk_distance": 6.0,
   "full_move": 15.0,
   "initiative_die": 10,

@@ -64,6 +64,8 @@ func _init(p_data: GameData, p_seed := 0) -> void:
 	party.pos = Vector2(arena.start.pos[0], arena.start.pos[1])
 	party.facing = deg_to_rad(arena.start.facing_degrees)
 	party.radius = rules.party_radius
+	party.footprint = rules.party_footprint
+	party.terrain = terrain
 	for stats: Dictionary in data.party:
 		party.members.append(Member.new(stats, data))
 	for group: Dictionary in arena.groups:
@@ -167,11 +169,8 @@ func steer(direction: Vector2, turn: float, run: bool, delta: float) -> float:
 	var dir := direction.limit_length()
 	var step := (Angles.to_right(party.facing) * dir.x + Angles.to_dir(party.facing) * dir.y) * distance
 	var before := party.pos
-	for part: Vector2 in [step, Vector2(step.x, 0), Vector2(0, step.y)]:
-		if part != Vector2.ZERO and not _party_blocked(before + part):
-			party.pos = before + part
-			break
-	var covered := before.distance_to(party.pos)
+	_walk_party(step)
+	var covered := minf(before.distance_to(party.pos), distance)
 	_noise = maxf(_noise if in_combat() else 0.0, rules.noise.run if run else rules.noise.walk)
 	if in_combat():
 		moved += covered
@@ -835,8 +834,22 @@ func _creature_blocked(c: Creature, place: Vector2, leaving: bool) -> bool:
 	return false
 
 
+## Walks in small steps, sliding around whatever is in the way.
+func _walk_party(step: Vector2) -> void:
+	var parts := ceili(step.length() / 0.15)
+	for i in parts:
+		var place := terrain.push_out(party.pos + step / parts, party.footprint)
+		for c in living_creatures():
+			var reach := party.radius + c.radius
+			if _touches(party.pos, place, c.pos, reach, true):
+				place = c.pos + (place - c.pos).normalized() * (reach + 0.0005)
+		if _party_blocked(place):
+			return
+		party.pos = place
+
+
 func _party_blocked(place: Vector2) -> bool:
-	if terrain.hits_circle(place, party.radius):
+	if terrain.hits_circle(place, party.footprint):
 		return true
 	return living_creatures().any(func(c: Creature) -> bool:
 		return _touches(party.pos, place, c.pos, party.radius + c.radius, true))
