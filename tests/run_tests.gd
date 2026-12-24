@@ -221,6 +221,35 @@ func test_notice_and_give_up() -> void:
 	check(c.hp == c.max_hp and c.state == Creature.State.IDLE, "it goes home and heals")
 
 
+func test_detection_uses_one_person() -> void:
+	# The wall ends just right of the party's middle, so only the right side sticks out.
+	var b := field([{rect = [5, 14, 15.6, 1], height = 4}], [foe("rusher", 21, 8)])
+	var c := b.creatures[0]
+	check(b.terrain.visible_points(c.eye(), b.party.zone_pos("right"), Party.BODY_HEIGHT) > 0, "the right flank is in view")
+	check(not b.senses_party(c), "an exposed flank isn't noticed")
+	b.party.pos.x = 21.5
+	check(b.senses_party(c), "stepping out is noticed")
+
+
+func test_player_can_always_look_back() -> void:
+	var b := Battle.new(GameData.new(), 11)
+	var c := b.creatures[0]
+	c.state = Creature.State.AWARE
+	var seen := 0
+	var unfair := 0
+	for i in 20000:
+		c.pos = Vector2(b.rng.randf_range(1, 59), b.rng.randf_range(1, 43))
+		b.party.pos = c.pos + Vector2.from_angle(b.rng.randf() * TAU) * b.rng.randf_range(2, 17)
+		if b.terrain.hits_circle(c.pos, c.radius) or b.terrain.hits_circle(b.party.pos, 0.4):
+			continue
+		if b._sees(c):
+			seen += 1
+			var view := Vector3(b.party.pos.x, 1.75, b.party.pos.y)
+			if b.terrain.visible_points(view, c.pos, c.height) == 0:
+				unfair += 1
+	check(seen > 1000 and unfair == 0, "seen by %d, %d of them hidden from the player" % [seen, unfair])
+
+
 func test_apex_never_gives_up() -> void:
 	var b := field([{rect = [0, 14, 40, 1], height = 4}], [foe("apex", 20, 5)])
 	b._make_aware(b.creatures[0])

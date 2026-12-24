@@ -338,18 +338,16 @@ func _hears(c: Creature) -> bool:
 	return c.pos.distance_to(party.pos) <= _noise
 
 
+## Creatures look for one person at the middle of the party, where the player's
+## view is, so nobody spots characters at the edges before the player can look back.
 func _sees(c: Creature) -> bool:
 	var to := party.pos - c.pos
-	if to.length() > c.sight + party.radius:
+	if to.length() > c.sight:
 		return false
 	# Creatures already hunting look all around.
 	if c.state != Creature.State.AWARE and absf(Angles.relative(c.facing, to)) > deg_to_rad(60):
 		return false
-	for zone in Party.ZONES:
-		if not party.living_in_zone(zone).is_empty() \
-				and terrain.visible_points(c.eye(), party.zone_pos(zone), Party.BODY_HEIGHT) > 0:
-			return true
-	return false
+	return terrain.visible_points(c.eye(), party.pos, Party.BODY_HEIGHT) > 0
 
 
 func _notice_all() -> void:
@@ -674,7 +672,7 @@ func _creature_turn(c: Creature) -> void:
 		c.hp = minf(c.max_hp, c.hp + c.max_hp * float(rules.give_up_regen_per_turn))
 		if c.path.is_empty():
 			c.path = terrain.find_path(c.pos, c.home, c.radius, _crowd(c))
-	elif c.behaviour != "flank" and _pick_victim(c) != null:
+	elif c.behaviour != "flank" and c.rounds_lost == 0 and _pick_victim(c) != null:
 		c.path.clear()
 	else:
 		_plan_move(c)
