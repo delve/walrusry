@@ -240,6 +240,10 @@ give up feels slow when you're trying to get away.
 | Phantom | Flanking | 50 m | 3 rounds | Quiet and invisible |
 | Apex | Rushing | Any distance | Never gives up | |
 
+While the rules are being tested, each guard shows its distance from home and its
+limit over its head, such as "18/26 m". Set `show_leash` in `data/creatures.json`
+to show it for another kind that has a limit, or remove it to hide it.
+
 ## Set aside for later
 
 - Character abilities that prevent ambushes.

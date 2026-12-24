@@ -81,6 +81,7 @@
     "move": 9.0,
     "sight": 17.0,
     "color": "b8893b",
+    "show_leash": true,
     "pursuit": {"search_rounds": 2, "leash": 26.0},
     "noise": 12
   },

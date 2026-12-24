@@ -14,6 +14,8 @@ var move: float
 var sight: float
 var color: Color
 var pursuit: Dictionary
+## Shows the distance from home over its head, to help with testing.
+var show_leash: bool
 ## How far it can be heard while hunting. Quiet creatures make no sound at all.
 var noise: float
 var quiet: bool
@@ -59,6 +61,7 @@ func _init(p_kind: String, placement: Dictionary, p_group: String, data: GameDat
 	sight = stats.sight
 	color = Color(stats.color)
 	pursuit = stats.pursuit
+	show_leash = stats.get("show_leash", false)
 	noise = stats.noise
 	quiet = stats.get("quiet", false)
 	invisible = stats.get("invisible", false)

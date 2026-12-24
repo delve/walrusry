@@ -526,7 +526,8 @@ func _build_creature(c: Creature) -> void:
 	label.pixel_size = 0.0011
 	label.font_size = 26
 	label.outline_size = 10
-	label.position.y = c.height + 0.45
+	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	label.position.y = c.height + 0.25
 	node.add_child(label)
 	node.position = Vector3(c.pos.x, 0, c.pos.y)
 	_creature_nodes[c] = node
@@ -574,6 +575,8 @@ func _place_bodies(delta: float) -> void:
 			label.text = "%d%s" % [ceili(c.hp), state]
 			if c == hovered:
 				label.text = "%s %d/%d%s" % [c.name, ceili(c.hp), c.max_hp, state]
+			if c.show_leash:
+				label.text += "\n%.0f/%.0f m" % [c.pos.distance_to(c.home), c.pursuit.leash]
 			label.render_priority = 1 if c == hovered else 0
 			label.modulate = Color("ffd23f") if c == hovered else Color.WHITE
 
