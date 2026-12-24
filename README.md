@@ -31,7 +31,7 @@ From the start, with the hall ahead of you:
 | Cover | Low walls and pillars | Quiet hunters | Ambushes around corners and from behind |
 | Luring | Bunching a pack for a blast | Deafened | A shriek that hides footsteps |
 | Flankers | Facing and zones | Unseen | Invisible creatures and Scan |
-| Guards | Leashes, healing, picking off one at a time | Apex | A hunter that never gives up |
+| Guards | Calling for help, leashes, healing | Apex | A hunter that never gives up |
 
 "Reset all rooms" puts everything back. `data/arena.json` holds the map.
 
@@ -48,4 +48,5 @@ From the start, with the hall ahead of you:
 ```
 godot --headless --path . --import
 godot --headless --path . --script tests/run_tests.gd
+godot --headless --path . --script tests/run_tests.gd -- lured
 ```

@@ -34,13 +34,15 @@ here in the same commit. Numbers are starting points for tuning. They live in
   (`party_radius`), so they can surround you and block your way.
 - In combat the party gets one move per round, up to 15 m (`full_move`). Its
   place in the turn order is the average initiative of the standing characters.
+- No character acts before the party has moved. Those faster than the move take
+  their turns right after it. Enemies that are faster still go first.
 - Moving costs turns. A full move costs every character their turn, and a
   shorter one costs proportionally fewer, slowest characters first.
 - You choose the greatest distance when giving orders and steer when the party's
   turn comes. Steering isn't timed and turning is free. If you stop short,
-  characters still to come get their turns back.
+  the characters whose turns weren't needed get them back.
 - In rolling combat you steer live, and characters lose turns as the distance
-  adds up.
+  adds up. There is no separate move, so characters may already have acted.
 
 ## Formation and facing
 
@@ -114,7 +116,8 @@ as the characters at its edges.
 **Creatures sensing the party**
 
 - They see in a 120 degree cone, up to their own sight distance, with a clear
-  line. While hunting they look all around.
+  line. While hunting they look all around, and half as far again
+  (`hunting_sight`).
 - They hear the party within the distances below.
 
 | The party is | In the open | Through a wall |
@@ -147,8 +150,9 @@ Effects on the whole party run in seconds, and a round counts as 6
 
 ## Starting and ending combat
 
-- A creature that notices the party hunts it in real time and alerts its group
-  within 10 m (`alert_radius`). The "!" over it never shows through walls.
+- A creature that notices the party, or is attacked, hunts it in real time and
+  alerts its group within 14 m (`alert_radius`). The "!" over it never shows
+  through walls.
 - Combat starts when:
   - the party sees a creature that is hunting it;
   - a hunter it can't see gets within striking distance with a clear line: 6 m
@@ -184,9 +188,14 @@ Creatures take up space and can't overlap, so narrow places bunch them up.
 | `behaviour` | What it does |
 | --- | --- |
 | `rush` | Takes the shortest way to the party |
-| `flank` | Circles to the side or rear |
+| `flank` | Circles to the side or rear, then stays and fights once in reach |
 | `shoot` | Keeps its distance and looks for a clear line |
 | `still` | A practice target: never notices or moves |
+
+**Hunting together.** While any hunting member of a group can see or hear the
+party, all of its hunters know where it is. When they all lose it, they go to
+where it was last sensed and search on from there, first in the direction it was
+going.
 
 **Chasing** (`pursuit`)
 
@@ -197,8 +206,8 @@ Creatures take up space and can't overlap, so narrow places bunch them up.
 | `tracks` | Follows your real position while it searches |
 | `never_gives_up` | Always knows where you are |
 
-A creature that gives up goes home and ignores the party on the way unless it is
-attacked. It heals quickly: a quarter of its health per round, or 12% per second
+A creature that gives up goes home and ignores the party on the way, unless it
+or a member of its group nearby is attacked. It heals quickly: a quarter of its health per round, or 12% per second
 outside combat. Wearing a group down by hitting and running doesn't work, but
 luring one away and finishing it does.
 
@@ -206,8 +215,8 @@ luring one away and finishing it does.
 
 | Kind | Fights by | Special |
 | --- | --- | --- |
-| Rusher | Rushing | Searches for 2 rounds |
-| Guard | Rushing | Leashed to 13 m, doesn't search |
+| Rusher | Rushing | Searches for 3 rounds |
+| Guard | Rushing | Tough. Leashed to 13 m, searches for 1 round |
 | Shooter | Shooting | Leashed to 14 m |
 | Flanker | Flanking | Tracks you for 4 rounds |
 | Prowler | Flanking | Quiet |

@@ -52,6 +52,8 @@ var rng := RandomNumberGenerator.new()
 
 var _round_members: Array[Member] = []
 var _waiting: Array[Member] = []
+## What each group knows about where the party went: {pos, heading, stamp}.
+var _trails: Dictionary = {}
 var _busy := 0.0
 var _acting: Creature
 var _allowance := 0.0
@@ -417,14 +419,36 @@ func _notice_all() -> void:
 	for c in living_creatures():
 		if c.state == Creature.State.IDLE and not c.is_dummy() and senses.creature_senses_party(c):
 			_alert(c)
+		elif c.state == Creature.State.AWARE and senses.creature_senses_party(c):
+			_record_sighting(c)
 
 
-func _alert(c: Creature) -> void:
+## The creature hunts the party and calls the rest of its group nearby. A cry
+## for help also brings back those who had given up.
+func _alert(c: Creature, attacked := false) -> void:
 	_make_aware(c)
 	for other in living_creatures():
-		if other.group == c.group and other.state == Creature.State.IDLE \
-				and other.pos.distance_to(c.pos) <= rules.alert_radius:
+		var free := other.state == Creature.State.IDLE \
+				or (attacked and other.state == Creature.State.RETURNING)
+		if other.group == c.group and free and other.pos.distance_to(c.pos) <= rules.alert_radius:
 			_make_aware(other)
+
+
+func _record_sighting(c: Creature) -> void:
+	var old: Dictionary = _trails.get(c.group, {pos = party.pos, heading = Vector2.ZERO, stamp = 0})
+	var moved_by: Vector2 = party.pos - old.pos
+	# Ignore jitter, so the heading is where the party was really going.
+	if old.stamp > 0 and moved_by.length() < 0.5:
+		return
+	_trails[c.group] = {pos = party.pos, heading = moved_by.normalized(), stamp = old.stamp + 1}
+
+
+## A group hunts together: while one of them senses the party, all of them know
+## where it is.
+func _group_senses_party(c: Creature) -> bool:
+	return living_creatures().any(func(other: Creature) -> bool:
+		return other.group == c.group and other.state == Creature.State.AWARE \
+				and senses.creature_senses_party(other))
 
 
 func _make_aware(c: Creature) -> void:
@@ -537,16 +561,22 @@ func party_initiative() -> float:
 	return total / maxi(1, living.size())
 
 
-## Everyone who acts this round, fastest first.
+## Everyone who acts this round, fastest first. No character acts before the
+## party has moved: those faster than the party's move come right after it.
 func turn_order() -> Array:
 	var entries: Array = []
+	var move_turn := party_initiative() if movers > 0 else INF
 	for m in party.living():
-		entries.append([m.initiative, m])
+		var turn := m.initiative
+		if turn >= move_turn:
+			# Still in order among themselves, but all just behind the move.
+			turn = move_turn - 0.001 + (turn - move_turn) * 0.00001
+		entries.append([turn, m])
 	for c in living_creatures():
 		if c.state != Creature.State.IDLE:
 			entries.append([c.initiative, c])
 	if movers > 0:
-		entries.append([party_initiative(), party])
+		entries.append([move_turn, party])
 	entries.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	return entries.map(func(e: Array) -> Object: return e[1])
 
@@ -679,7 +709,7 @@ func _try_attack(m: Member) -> bool:
 	party.noise = maxf(party.noise, rules.noise.fight)
 	_swing(m, target, odds.chance, party.member_pos(m), target.pos)
 	if target.is_up():
-		_make_aware(target)
+		_alert(target, true)
 	_notice_all()
 	return true
 
@@ -772,7 +802,7 @@ func _use_power(m: Member) -> void:
 	for hit: Dictionary in area.creatures:
 		_area_damage(power, hit, 1.0)
 		if hit.target.is_up():
-			_make_aware(hit.target)
+			_alert(hit.target, true)
 	if float(rules.friendly_fire) > 0.0:
 		for hit: Dictionary in area.members:
 			_area_damage(power, hit, rules.friendly_fire)
@@ -805,7 +835,8 @@ func _creature_turn(c: Creature) -> void:
 		c.hp = minf(c.max_hp, c.hp + c.max_hp * float(rules.give_up_regen_per_turn))
 		if c.path.is_empty():
 			c.path = terrain.find_path(c.pos, c.home, c.radius, _crowd(c))
-	elif c.behaviour != "flank" and c.rounds_lost == 0 and _pick_victim(c) != null:
+	elif c.rounds_lost == 0 and _pick_victim(c) != null:
+		# Once in reach it stays and fights, flankers included.
 		c.path.clear()
 	else:
 		_plan_move(c)
@@ -816,9 +847,17 @@ func _creature_turn(c: Creature) -> void:
 ## Updates what a hunting creature knows, and whether it gives up. searched is
 ## true when another round of looking without finding the party has passed.
 func _track(c: Creature, searched := true) -> void:
-	if senses.creature_senses_party(c):
+	var trail: Dictionary = _trails.get(c.group, {})
+	if _group_senses_party(c):
+		_alert(c)
+		_record_sighting(c)
 		c.last_known = party.pos
 		c.rounds_lost = 0
+	elif not trail.is_empty() and trail.stamp != c.trail_stamp:
+		c.last_known = trail.pos
+		c.trail_heading = trail.heading
+		c.trail_stamp = trail.stamp
+		c.rounds_lost = 1
 	elif searched or c.rounds_lost == 0:
 		c.rounds_lost += 1
 	if c.pursuit.get("never_gives_up", false):
@@ -842,9 +881,33 @@ func _plan_move(c: Creature) -> void:
 		else:
 			goal = _place_beside_party(c)
 	elif c.pos.distance_to(goal) < 2.5 + c.radius:
-		# At the end of the trail: look around nearby.
-		goal += Vector2.from_angle(rng.randf() * TAU) * 6.0
+		# At the end of the trail: search on from here.
+		goal = _search_place(c)
+		c.last_known = goal
 	c.path = terrain.find_path(c.pos, goal, c.radius, _crowd(c))
+
+
+## Somewhere to look next: on the way the party was going if possible, and
+## preferably a place this creature can't see from where it stands.
+func _search_place(c: Creature) -> Vector2:
+	var best := c.last_known
+	var best_score := -INF
+	var from := Vector3(c.last_known.x, 1.0, c.last_known.y)
+	for i in 24:
+		var dir := Vector2.from_angle(TAU * i / 24)
+		for distance: float in [4.0, 8.0]:
+			var place := c.last_known + dir * distance
+			if terrain.hits_circle(place, c.radius) or not terrain.line_clear(from, Vector3(place.x, 1.0, place.y)):
+				continue
+			var score := dir.dot(c.trail_heading) * 2.0 + distance * 0.1 + rng.randf() * 0.5
+			if terrain.visible_points(c.eye(), place, Party.BODY_HEIGHT) == 0:
+				score += 1.5
+			if score > best_score:
+				best_score = score
+				best = place
+	if best_score > -INF:
+		c.trail_heading = (best - c.last_known).normalized()
+	return best
 
 
 func _place_beside_party(c: Creature) -> Vector2:

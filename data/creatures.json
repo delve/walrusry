@@ -13,7 +13,7 @@
     "move": 9.0,
     "sight": 17.0,
     "color": "c8553d",
-    "pursuit": {"search_rounds": 2},
+    "pursuit": {"search_rounds": 3},
     "noise": 12
   },
   "shooter": {
@@ -70,7 +70,7 @@
   "guard": {
     "name": "Guard",
     "behaviour": "rush",
-    "hp": 40,
+    "hp": 90,
     "speed": 10,
     "accuracy": 30,
     "defence": 8,
@@ -81,7 +81,7 @@
     "move": 9.0,
     "sight": 17.0,
     "color": "b8893b",
-    "pursuit": {"search_rounds": 0, "leash": 13.0},
+    "pursuit": {"search_rounds": 1, "leash": 13.0},
     "noise": 12
   },
   "prowler": {

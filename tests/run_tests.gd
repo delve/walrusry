@@ -1,13 +1,16 @@
 extends SceneTree
 ## Run with: godot --headless --path . --script tests/run_tests.gd
+## Add "-- word" to run only the tests whose name contains that word.
 
 var _failures := 0
 var _checks := 0
 
 
 func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	var only := args[0] if not args.is_empty() else ""
 	for method in get_method_list():
-		if method.name.begins_with("test_"):
+		if method.name.begins_with("test_") and only in method.name:
 			print(method.name)
 			call(method.name)
 	print("%d checks, %d failed" % [_checks, _failures])
@@ -127,8 +130,7 @@ func test_moving_costs_the_slowest_turns() -> void:
 	b.confirm_orders()
 	run(b)
 	check(b.mode == Battle.Mode.STEER, "the party's own turn waits for steering")
-	var gone := b.party.members.filter(func(m: Member) -> bool: return m.gone).size()
-	check(gone > 0 and gone < 8, "it comes in the middle of the order")
+	check(not b.party.members.any(func(m: Member) -> bool: return m.gone), "nobody acts before the party moves")
 	for i in 200:
 		b.steer(Vector2(-1, 0), 0, false, 0.05)
 	check(absf(b.moved - 7.5) < 0.01, "steering stops at the budget")
@@ -145,8 +147,126 @@ func test_unused_move_gives_turns_back() -> void:
 	run(b)
 	b.end_party_move()
 	var waiting := b.party.members.filter(func(m: Member) -> bool: return not m.gone)
-	check(not waiting.is_empty() and waiting.all(func(m: Member) -> bool: return not m.forfeited),
-			"characters still to come get their turns back")
+	check(waiting.size() == 8 and waiting.all(func(m: Member) -> bool: return not m.forfeited),
+			"everyone gets their turn back")
+
+
+func test_party_moves_before_any_character() -> void:
+	for battle_seed in range(1, 30):
+		var b := field([], [foe("flanker", 20, 2, 0), foe("rusher", 24, 2, 0), foe("shooter", 28, 2, 0)])
+		b.rng.seed = battle_seed
+		for c in b.creatures:
+			c.state = Creature.State.AWARE
+		b.start_combat()
+		b.set_movers(2)
+		var order := b.turn_order()
+		var at := order.find(b.party)
+		var before := order.slice(0, at)
+		if before.any(func(who: Object) -> bool: return who is Member):
+			check(false, "seed %d: a character acts before the move" % battle_seed)
+		for i in range(1, order.size()):
+			if order[i] is Member and order[i - 1] is Member and order[i].initiative > order[i - 1].initiative:
+				check(false, "seed %d: characters out of order" % battle_seed)
+		for who: Object in order:
+			if who is Creature and (order.find(who) < at) != (who.initiative > b.party_initiative()):
+				check(false, "seed %d: %s changed place" % [battle_seed, who.name])
+	check(true, "")
+
+
+func test_flankers_stay_in_the_fight() -> void:
+	for kind: String in ["prowler", "flanker"]:
+		var b := field([], [foe(kind, 20, 8)])
+		var c := b.creatures[0]
+		c.hp = 1000
+		b._make_aware(c)
+		b.start_combat()
+		var engaged := false
+		var moved := 0.0
+		for i in 10:
+			b.party.facing += PI / 2
+			for m in b.party.members:
+				m.order = {type = "defend"}
+				m.hp = m.max_hp
+			var before := c.pos
+			var could := b._pick_victim(c) != null
+			b.confirm_orders()
+			run(b)
+			if could:
+				engaged = true
+				moved += before.distance_to(c.pos)
+		check(engaged and moved < 0.01, "%s stays once in reach (moved %.1f m)" % [kind, moved])
+
+
+func test_guards_call_for_help() -> void:
+	var b := field([{rect = [14, 8, 1, 8], height = 4}, {rect = [25, 8, 1, 8], height = 4}],
+			[foe("guard", 20, 10, 0), foe("guard", 10, 12, 0), foe("guard", 30, 12, 0)])
+	b.party.noise = 0
+	b.start_combat()
+	b._alert(b.creatures[0], true)
+	for c in b.creatures:
+		check(c.state == Creature.State.AWARE, "every guard answers")
+	for m in b.party.members:
+		m.order = {type = "defend"}
+	b.confirm_orders()
+	run(b)
+	for c in b.creatures:
+		check(c.state == Creature.State.AWARE and c.pos.distance_to(c.home) > 1, "and keeps coming without seeing you")
+
+
+## Walks towards a place, whichever way the party faces.
+func walk_to(b: Battle, place: Vector2, run_there: bool, delta: float) -> void:
+	var to := place - b.party.pos
+	if to.length() < 0.2:
+		b.steer(Vector2.ZERO, 0, false, delta)
+		return
+	var dir := to.normalized()
+	b.steer(Vector2(dir.dot(Angles.to_right(b.party.facing)), dir.dot(Angles.to_dir(b.party.facing))),
+			0, run_there, delta)
+
+
+## Show yourself to the pack, run out of the room and wait round the corner.
+func test_a_lured_pack_follows() -> void:
+	for turn_based: bool in [false, true]:
+		var followed := 0
+		for battle_seed in range(1, 9):
+			var b := Battle.new(GameData.new(), battle_seed)
+			b.party.pos = Vector2(42, 12)
+			b.party.facing = 0.0 if turn_based else PI
+			for c in b.creatures:
+				if c.group == "Luring":
+					b._make_aware(c)
+			var route: Array[Vector2] = [Vector2(42, 21), Vector2(52, 22.5)]
+			var best := 0
+			var waited := 0
+			for i in 20000:
+				if route.size() > 1 and b.party.pos.distance_to(route[0]) < 0.3:
+					route.pop_front()
+				match b.mode:
+					Battle.Mode.EXPLORE:
+						walk_to(b, route[0], true, 0.05)
+						b.tick(0.05)
+					Battle.Mode.STEER:
+						var before := b.moved
+						walk_to(b, route[0], true, 0.05)
+						if b.moved - before < 0.01:
+							b.end_party_move()
+					Battle.Mode.ORDERS:
+						waited += 1
+						for m in b.party.members:
+							m.order = {type = "defend"}
+							m.hp = m.max_hp
+						var arrived := b.party.pos.distance_to(Vector2(52, 22.5)) < 1
+						b.set_movers(0 if arrived else 8)
+						b.confirm_orders()
+						if waited > 7:
+							break
+					_:
+						b.tick(0.05)
+				best = maxi(best, b.creatures.filter(func(c: Creature) -> bool:
+						return c.group == "Luring" and c.pos.y > 19).size())
+			followed += best
+			print("  %s seed %d: %d of 6 came out" % ["turns" if turn_based else "real time", battle_seed, best])
+		check(followed >= 8 * 5, "nearly the whole pack follows (%d of 48)" % followed)
 
 
 func test_interrupt() -> void:

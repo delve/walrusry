@@ -25,10 +25,11 @@ func creature_senses_party(c: Creature) -> bool:
 
 func creature_sees_party(c: Creature) -> bool:
 	var to := party.pos - c.pos
-	if to.length() > c.sight:
+	# Creatures already hunting look all around, and farther.
+	var hunting := c.state == Creature.State.AWARE
+	if to.length() > c.sight * (float(rules.hunting_sight) if hunting else 1.0):
 		return false
-	# Creatures already hunting look all around.
-	if c.state != Creature.State.AWARE and absf(Angles.relative(c.facing, to)) > deg_to_rad(60):
+	if not hunting and absf(Angles.relative(c.facing, to)) > deg_to_rad(60):
 		return false
 	return terrain.visible_points(c.eye(), party.pos, Party.BODY_HEIGHT) > 0
 
