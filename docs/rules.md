@@ -225,18 +225,19 @@ luring one away and finishing it does.
 
 **Kinds**
 
-Guards are the first to give up, because their job is to guard. Every other kind
-goes farther and searches longer. Listed from the least persistent to the most:
+Guards are the first to give up, because their job is to guard. Only the Apex
+hunts at any distance. Searches are kept short, because waiting for enemies to
+give up feels slow when you're trying to get away.
 
 | Kind | Fights by | Chases | Searches | Special |
 | --- | --- | --- | --- | --- |
 | Guard | Rushing | 26 m | 2 rounds | Tough |
-| Shooter | Shooting | 40 m | 3 rounds | |
-| Howler | Shooting | Any distance | 3 rounds | Keen hearing. Shrieks when it notices you, through walls too: deafens the party for 30 seconds and wakes its group. |
-| Rusher | Rushing | Any distance | 4 rounds | |
-| Phantom | Flanking | Any distance | 4 rounds | Quiet and invisible |
-| Prowler | Flanking | Any distance | 5 rounds | Quiet |
-| Flanker | Flanking | Any distance | 6 rounds | Knows your real position while it searches |
+| Rusher | Rushing | 50 m | 3 rounds | |
+| Shooter | Shooting | 50 m | 3 rounds | |
+| Howler | Shooting | 50 m | 3 rounds | Keen hearing. Shrieks when it notices you, through walls too: deafens the party for 30 seconds and wakes its group. |
+| Flanker | Flanking | 50 m | 3 rounds | Knows your real position while it searches |
+| Prowler | Flanking | 50 m | 3 rounds | Quiet |
+| Phantom | Flanking | 50 m | 3 rounds | Quiet and invisible |
 | Apex | Rushing | Any distance | Never gives up | |
 
 ## Set aside for later
