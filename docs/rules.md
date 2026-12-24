@@ -108,8 +108,9 @@ corner while the rest is safe.
   exactly where you point. Neither snaps to targets: everyone who would be hit is
   highlighted, except creatures the party can't see.
 - Walls stop area damage and partial cover reduces it.
-- **Friendly fire.** Your own blasts and lines hurt the party at 80% strength
-  (`friendly_fire`). Cones never hurt the party. This is a game option and may become part of difficulty.
+- **Friendly fire.** Your own blasts hurt the party at 80% strength
+  (`friendly_fire`). Cones and lines never hurt the party.
+  This is a game option and may become part of difficulty.
 - Healing and Scan also work while exploring.
 
 ## Sight and sound

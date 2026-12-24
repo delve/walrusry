@@ -117,7 +117,7 @@
     },
     {
       "name": "Practice range",
-      "hint": "Dummies never fight back. Press Space to stop the clock, then try weapon ranges, cover, zones and area powers. Mind your own front row.",
+      "hint": "Dummies never fight back. Press Space to stop the clock, then try weapon ranges, cover, zones and area powers. A blast that lands too close hurts your own party.",
       "origin": [0, 27], "size": [16, 18],
       "boxes": [
         {"rect": [2, 8, 4, 0.8], "height": 1.1},

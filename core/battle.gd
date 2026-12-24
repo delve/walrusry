@@ -287,12 +287,10 @@ func assess_area(m: Member, id: String, at: Vector2) -> Dictionary:
 			var seen := terrain.visible_points(origin, c.pos, c.height)
 			if seen > 0:
 				result.creatures.append({target = c, visible = seen})
-	# Cones never touch the party.
-	if power.shape == "cone":
+	# Only blasts can touch the party.
+	if power.shape != "blast":
 		return result
 	for zone in Party.ZONES:
-		if zone == m.zone and power.shape != "blast":
-			continue
 		var place := party.zone_pos(zone)
 		if _in_area(power, from, at, place, 0.0):
 			var seen := terrain.visible_points(origin, place, Party.BODY_HEIGHT)

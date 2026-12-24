@@ -115,7 +115,7 @@ func test_blast_cover_and_friendly_fire() -> void:
 	check(b.creatures[2].hp == 34 - 13, "cover reduces blast damage")
 
 
-func test_cones_spare_the_party() -> void:
+func test_cones_and_lines_spare_the_party() -> void:
 	var b := field([], [foe("rusher", 20, 17)])
 	var dov := member(b, "Dov")
 	dov.zone = "rear"
@@ -123,7 +123,8 @@ func test_cones_spare_the_party() -> void:
 	var cone := b.assess_area(dov, "flame", ahead)
 	check(cone.members.is_empty() and cone.creatures.size() == 1, "a cone through the party hits only the creature")
 	var line := b.assess_area(dov, "arc", ahead)
-	check(not line.members.is_empty(), "a line still hits the characters in its way")
+	check(line.members.is_empty() and line.creatures.size() == 1, "so does a line")
+	check(not b.assess_area(dov, "frag", b.party.pos).members.is_empty(), "a blast still hits the party")
 	dov.order = {type = "power", id = "flame", at = ahead}
 	b._use_power(dov)
 	check(b.party.members.all(func(m: Member) -> bool: return m.hp == m.max_hp), "nobody in the party is hurt")
