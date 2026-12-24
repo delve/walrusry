@@ -4,7 +4,8 @@ extends RefCounted
 ## It never touches the scene tree, so tests can run it without a window.
 
 signal logged(text: String)
-## kind is "hit", "miss", "shot", "blast", "cone", "line", "heal" or "notice".
+## kind is "hit", "miss", "shot", "blast", "cone", "line", "heal", "notice",
+## "shriek" or "reveal".
 signal effect(kind: String, info: Dictionary)
 
 enum Mode {
@@ -27,6 +28,9 @@ const THINK_SECONDS := 0.4
 var data: GameData
 var rules: Dictionary
 var terrain: Terrain
+var senses: Senses
+## Named areas of the map with a hint each: {name, hint, area}.
+var rooms: Array[Dictionary] = []
 var party := Party.new()
 var creatures: Array[Creature] = []
 var mode := Mode.EXPLORE
@@ -40,6 +44,8 @@ var interrupt_wanted := false
 var interrupt_used := false
 ## True while ORDERS was reached by an interrupt instead of a new round.
 var interrupting := false
+## True while ambushers take their free turns before the first round.
+var ambushed := false
 ## Turns still to come: Member, Creature or Party objects.
 var queue: Array = []
 var rng := RandomNumberGenerator.new()
@@ -49,7 +55,6 @@ var _waiting: Array[Member] = []
 var _busy := 0.0
 var _acting: Creature
 var _allowance := 0.0
-var _noise := 0.0
 var _player_started := false
 
 
@@ -69,9 +74,32 @@ func _init(p_data: GameData, p_seed := 0) -> void:
 	party.terrain = terrain
 	for stats: Dictionary in data.party:
 		party.members.append(Member.new(stats, data))
-	for group: Dictionary in arena.groups:
-		for placement: Dictionary in group.creatures:
-			creatures.append(Creature.new(placement.kind, placement, group.name, data))
+	senses = Senses.new(party, terrain, rules)
+	for group: Dictionary in arena.get("groups", []):
+		_place_creatures(group.creatures, group.name, Vector2.ZERO)
+	for room: Dictionary in arena.get("rooms", []):
+		_add_room(room)
+
+
+## Everything inside a room is placed relative to the room's corner.
+func _add_room(room: Dictionary) -> void:
+	var origin := Vector2(room.origin[0], room.origin[1])
+	var area := Rect2(origin, Vector2(room.size[0], room.size[1]))
+	rooms.append({name = room.name, hint = room.hint, area = area})
+	for b: Dictionary in room.boxes:
+		var r: Array = b.rect
+		terrain.add_box(AABB(Vector3(origin.x + r[0], 0, origin.y + r[1]), Vector3(r[2], b.height, r[3])))
+	_place_creatures(room.creatures, room.name, origin)
+
+
+func _place_creatures(placements: Array, group: String, origin: Vector2) -> void:
+	for placement: Dictionary in placements:
+		var c := Creature.new(placement.kind, placement, group, data)
+		c.pos += origin
+		c.home += origin
+		for i in c.patrol.size():
+			c.patrol[i] += origin
+		creatures.append(c)
 
 
 func in_combat() -> bool:
@@ -152,14 +180,14 @@ func move_budget(count := movers) -> float:
 ## Walks and turns the party. direction is x = right, y = forward.
 ## Returns the distance covered.
 func steer(direction: Vector2, turn: float, run: bool, delta: float) -> float:
-	var live := mode == Mode.RESOLVE and rolling
+	var live := mode == Mode.RESOLVE and rolling and not ambushed
 	if not (mode == Mode.EXPLORE or mode == Mode.STEER or live):
 		return 0.0
 	party.facing = wrapf(party.facing + turn * TURN_SPEED * delta, -PI, PI)
 	var distance := (RUN_SPEED if run else WALK_SPEED) * delta
 	if direction == Vector2.ZERO:
 		if mode == Mode.EXPLORE:
-			_noise = rules.noise.still
+			party.noise = rules.noise.still
 		return 0.0
 	if mode == Mode.STEER:
 		distance = minf(distance, move_budget() - moved)
@@ -172,7 +200,7 @@ func steer(direction: Vector2, turn: float, run: bool, delta: float) -> float:
 	var before := party.pos
 	_walk_party(step)
 	var covered := minf(before.distance_to(party.pos), distance)
-	_noise = maxf(_noise if in_combat() else 0.0, rules.noise.run if run else rules.noise.walk)
+	party.noise = maxf(party.noise if in_combat() else 0.0, rules.noise.run if run else rules.noise.walk)
 	if in_combat():
 		moved += covered
 		if live:
@@ -207,6 +235,8 @@ func assess_attack(m: Member, c: Creature) -> Dictionary:
 		result.reason = "Out of reach"
 	elif visible == 0:
 		result.reason = "No clear line"
+	elif senses.is_hidden(c):
+		result.reason = "Can't see it"
 	else:
 		result.ok = true
 		var behind := Angles.to_dir(c.facing).dot((party.pos - c.pos).normalized()) < -0.5
@@ -296,35 +326,43 @@ func _tick_explore(delta: float) -> void:
 	for m in party.members:
 		m.hp = minf(m.max_hp, m.hp + m.max_hp * float(rules.party_recovery_per_second) * delta)
 		m.energy = minf(m.max_energy, m.energy + m.max_energy * float(rules.party_recovery_per_second) * delta)
+	party.pass_time(delta)
 	for c in living_creatures():
+		c.moving = false
 		_wander(c, delta)
 	_notice_all()
-	for c in living_creatures():
-		if c.state == Creature.State.AWARE and _makes_contact(c):
-			if not party_sees(c):
-				logged.emit("Ambush! Something is behind you.")
-			_enter_combat()
-			return
-
-
-## Whether a creature is in the party's view: ahead, with a clear line to it.
-func party_sees(c: Creature) -> bool:
-	var angle := absf(Angles.relative(party.facing, c.pos - party.pos))
-	return angle <= deg_to_rad(rules.party_view_degrees) / 2 and has_clear_line(c)
-
-
-## A clear line from the middle of the party, in any direction.
-func has_clear_line(c: Creature) -> bool:
-	return terrain.visible_points(party.zone_eye("center"), c.pos, c.height) > 0
+	_look_for_contact(delta)
 
 
 ## Combat starts when the party sees a hunter, or when one it can't see gets
-## close enough in the open to strike.
-func _makes_contact(c: Creature) -> bool:
-	if party_sees(c):
-		return true
-	var ambush: float = rules.ambush_distance_ranged if c.is_ranged() else rules.ambush_distance
-	return c.pos.distance_to(party.pos) <= ambush and has_clear_line(c)
+## close enough in the open to strike. Undetected hunters start it with an ambush.
+func _look_for_contact(delta: float) -> void:
+	var contact := false
+	var ambush := false
+	for c in living_creatures():
+		c.seen_ago += delta
+		c.heard_ago = 0.0 if senses.party_hears(c) else c.heard_ago + delta
+		var hunting := c.state == Creature.State.AWARE
+		if not hunting and not senses.is_silent(c):
+			continue
+		var distance := c.pos.distance_to(party.pos)
+		var sees := senses.party_sees(c)
+		if hunting and sees:
+			contact = true
+			# A silent creature that turns up right in front of the party.
+			if senses.is_silent(c) and c.seen_ago > float(rules.party_memory_seconds) \
+					and distance <= float(rules.discovery_distance):
+				ambush = true
+		elif hunting:
+			var reach: float = rules.ambush_distance_ranged if c.is_ranged() else rules.ambush_distance
+			if distance <= reach and senses.has_clear_line(c):
+				contact = true
+				if senses.is_silent(c) or c.heard_ago > float(rules.party_memory_seconds):
+					ambush = true
+		if sees:
+			c.seen_ago = 0.0
+	if contact:
+		_enter_combat(ambush)
 
 
 ## Follows the party in real time, by the same rules as a turn in combat.
@@ -375,38 +413,9 @@ func _walk_home(c: Creature, distance: float) -> void:
 # --- Noticing ----------------------------------------------------------------
 
 
-func senses_party(c: Creature) -> bool:
-	return _hears(c) or _sees(c)
-
-
-func _hears(c: Creature) -> bool:
-	return c.pos.distance_to(party.pos) <= _hearing_distance(c)
-
-
-## How far away this creature can hear the party right now. Anything that makes
-## the party quieter or louder, such as the ground underfoot, belongs here.
-func _hearing_distance(c: Creature) -> float:
-	var distance := _noise
-	if not terrain.line_clear(c.eye(), Vector3(party.pos.x, Party.EYE_HEIGHT, party.pos.y)):
-		distance *= float(rules.wall_muffling)
-	return distance
-
-
-## Creatures look for one person at the middle of the party, where the player's
-## view is, so nobody spots characters at the edges before the player can look back.
-func _sees(c: Creature) -> bool:
-	var to := party.pos - c.pos
-	if to.length() > c.sight:
-		return false
-	# Creatures already hunting look all around.
-	if c.state != Creature.State.AWARE and absf(Angles.relative(c.facing, to)) > deg_to_rad(60):
-		return false
-	return terrain.visible_points(c.eye(), party.pos, Party.BODY_HEIGHT) > 0
-
-
 func _notice_all() -> void:
 	for c in living_creatures():
-		if c.state == Creature.State.IDLE and senses_party(c):
+		if c.state == Creature.State.IDLE and not c.is_dummy() and senses.creature_senses_party(c):
 			_alert(c)
 
 
@@ -419,14 +428,35 @@ func _alert(c: Creature) -> void:
 
 
 func _make_aware(c: Creature) -> void:
-	if c.state != Creature.State.AWARE:
-		effect.emit("notice", {creature = c})
+	if c.is_dummy():
+		return
+	var news := c.state != Creature.State.AWARE
 	c.state = Creature.State.AWARE
 	c.last_known = party.pos
 	c.rounds_lost = 0
 	c.think_time = 0.0
 	c.lost_time = 0.0
 	c.path.clear()
+	if news:
+		effect.emit("notice", {creature = c})
+		if _can_shriek(c):
+			_shriek(c)
+
+
+func _can_shriek(c: Creature) -> bool:
+	return c.ability.get("type", "") == "shriek" and c.ability_wait <= 0 and party.deafened <= 0.0 \
+			and c.pos.distance_to(party.pos) <= float(c.ability.range)
+
+
+## Deafens the party, through walls too, and wakes the rest of the group.
+func _shriek(c: Creature) -> void:
+	c.ability_wait = int(c.ability.wait_rounds)
+	party.deafened = c.ability.seconds
+	logged.emit("A shriek leaves your ears ringing. You can't hear anything.")
+	effect.emit("shriek", {at = c.pos})
+	for other in living_creatures():
+		if other.group == c.group and other.state == Creature.State.IDLE:
+			_make_aware(other)
 
 
 func _any_hunting() -> bool:
@@ -436,20 +466,47 @@ func _any_hunting() -> bool:
 # --- Rounds ------------------------------------------------------------------
 
 
-func _enter_combat() -> void:
+func _enter_combat(ambush := false) -> void:
 	round_number = 0
-	logged.emit("Combat begins.")
-	_begin_round()
+	if ambush:
+		_begin_ambush()
+	else:
+		logged.emit("Combat begins.")
+		_begin_round()
+
+
+## The fastest hunters each take a free turn before anyone in the party.
+func _begin_ambush() -> void:
+	logged.emit("Ambush!")
+	ambushed = true
+	_round_members.clear()
+	_waiting.clear()
+	for m in party.members:
+		m.gone = true
+	queue = ambushers()
+	mode = Mode.RESOLVE
+
+
+func ambushers() -> Array:
+	var hunters: Array = living_creatures().filter(
+			func(c: Creature) -> bool: return c.state == Creature.State.AWARE)
+	for c: Creature in hunters:
+		c.initiative = c.speed + rng.randf() * 0.5
+	hunters.sort_custom(func(a: Creature, b: Creature) -> bool: return a.initiative > b.initiative)
+	var share := ceili(hunters.size() * float(rules.ambush_share))
+	return hunters.slice(0, maxi(share, int(rules.ambush_minimum)))
 
 
 func _begin_round() -> void:
 	round_number += 1
+	ambushed = false
+	party.pass_time(rules.seconds_per_round)
 	moved = 0.0
 	movers = 0
 	interrupt_used = false
 	interrupt_wanted = false
 	interrupting = false
-	_noise = rules.noise.still
+	party.noise = rules.noise.still
 	_waiting.clear()
 	queue.clear()
 	_round_members = party.living()
@@ -459,6 +516,7 @@ func _begin_round() -> void:
 		m.initiative = _roll_initiative(m)
 	for c in living_creatures():
 		c.initiative = _roll_initiative(c)
+		c.ability_wait -= 1
 	if rolling:
 		_build_queue()
 		mode = Mode.RESOLVE
@@ -618,7 +676,7 @@ func _try_attack(m: Member) -> bool:
 	if target == null:
 		return false
 	var odds := assess_attack(m, target)
-	_noise = maxf(_noise, rules.noise.fight)
+	party.noise = maxf(party.noise, rules.noise.fight)
 	_swing(m, target, odds.chance, party.member_pos(m), target.pos)
 	if target.is_up():
 		_make_aware(target)
@@ -672,12 +730,27 @@ func rearrange(m: Member, zone: String) -> void:
 	m.zone = zone
 
 
+## Healing and revealing also work while exploring, at once.
+func use_while_exploring(m: Member, order: Dictionary) -> void:
+	if mode == Mode.EXPLORE and m.is_up():
+		m.order = order
+		_use_power(m)
+		_busy = 0.0
+
+
 func _use_power(m: Member) -> void:
 	var order := m.order
 	m.order = {type = "attack", target = null}
 	var power: Dictionary = data.powers[order.id]
 	if m.energy < power.cost:
 		logged.emit("%s is out of energy." % m.name)
+		return
+	if power.shape == "reveal":
+		m.energy -= power.cost
+		party.revealing = power.seconds
+		logged.emit("%s uses %s. Nothing can hide from the party." % [m.name, power.name])
+		effect.emit("reveal", {at = party.pos})
+		_busy = ACTION_PAUSE
 		return
 	if power.shape == "heal":
 		var ally: Member = order.ally
@@ -693,7 +766,7 @@ func _use_power(m: Member) -> void:
 		logged.emit("%s can't use %s: %s." % [m.name, power.name, area.reason.to_lower()])
 		return
 	m.energy -= power.cost
-	_noise = maxf(_noise, rules.noise.fight)
+	party.noise = maxf(party.noise, rules.noise.fight)
 	logged.emit("%s uses %s." % [m.name, power.name])
 	effect.emit(power.shape, {from = party.zone_pos(m.zone), at = order.at, power = power})
 	for hit: Dictionary in area.creatures:
@@ -724,6 +797,10 @@ func _creature_turn(c: Creature) -> void:
 	c.defending = false
 	if c.state == Creature.State.AWARE:
 		_track(c)
+	if c.state == Creature.State.AWARE and _can_shriek(c):
+		_shriek(c)
+		_busy = ACTION_PAUSE * 1.6
+		return
 	if c.state == Creature.State.RETURNING:
 		c.hp = minf(c.max_hp, c.hp + c.max_hp * float(rules.give_up_regen_per_turn))
 		if c.path.is_empty():
@@ -739,7 +816,7 @@ func _creature_turn(c: Creature) -> void:
 ## Updates what a hunting creature knows, and whether it gives up. searched is
 ## true when another round of looking without finding the party has passed.
 func _track(c: Creature, searched := true) -> void:
-	if senses_party(c):
+	if senses.creature_senses_party(c):
 		c.last_known = party.pos
 		c.rounds_lost = 0
 	elif searched or c.rounds_lost == 0:
@@ -753,8 +830,8 @@ func _track(c: Creature, searched := true) -> void:
 	if too_far or c.rounds_lost > int(c.pursuit.get("search_rounds", 0)):
 		c.state = Creature.State.RETURNING
 		c.path.clear()
-		if in_combat() or party_sees(c):
-			logged.emit("%s gives up the chase." % c.name)
+		if in_combat() or senses.party_sees(c):
+			logged.emit("%s gives up the chase." % display_name(c))
 
 
 func _plan_move(c: Creature) -> void:
@@ -823,7 +900,7 @@ func _continue_creature(delta: float) -> void:
 			c.state = Creature.State.IDLE
 			c.facing = c.home_facing
 		return
-	if c.rounds_lost > 0 and senses_party(c):
+	if c.rounds_lost > 0 and senses.creature_senses_party(c):
 		c.last_known = party.pos
 		c.rounds_lost = 0
 	if c.rounds_lost == 0:
@@ -871,6 +948,7 @@ func _advance(c: Creature, distance: float) -> void:
 			var next := c.pos + dir.rotated(turn) * step
 			if not _creature_blocked(c, next, true):
 				c.pos = next
+				c.moving = true
 				c.facing = Angles.from_dir(dir)
 				free = true
 				break
@@ -925,16 +1003,23 @@ func _roll(span: Array) -> int:
 	return rng.randi_range(int(span[0]), int(span[1]))
 
 
+## Creatures nobody can see aren't named.
+func display_name(who: Combatant) -> String:
+	if who is Creature and in_combat() and not senses.anyone_sees(who):
+		return "Something unseen"
+	return who.name
+
+
 func _swing(attacker: Combatant, target: Combatant, chance: float, from: Vector2, to: Vector2) -> void:
 	_busy = ACTION_PAUSE
 	if attacker.is_ranged():
 		effect.emit("shot", {from = from, to = to})
 	if rng.randf() * 100.0 >= chance:
-		logged.emit("%s misses %s (%d%%)." % [attacker.name, target.name, chance])
+		logged.emit("%s misses %s (%d%%)." % [display_name(attacker), display_name(target), chance])
 		effect.emit("miss", {at = to})
 		return
 	var amount := maxf(1.0, _roll(attacker.weapon.damage) - target.armour)
-	logged.emit("%s hits %s for %d (%d%%)." % [attacker.name, target.name, amount, chance])
+	logged.emit("%s hits %s for %d (%d%%)." % [display_name(attacker), display_name(target), amount, chance])
 	_hurt(target, amount, to)
 
 
@@ -942,4 +1027,4 @@ func _hurt(target: Combatant, amount: float, at: Vector2) -> void:
 	target.hp = maxf(0.0, target.hp - amount)
 	effect.emit("hit", {at = at, amount = amount, target = target})
 	if not target.is_up():
-		logged.emit("%s goes down." % target.name)
+		logged.emit("%s goes down." % display_name(target))

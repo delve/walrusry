@@ -14,6 +14,14 @@ var move: float
 var sight: float
 var color: Color
 var pursuit: Dictionary
+## How far it can be heard while hunting. Quiet creatures make no sound at all.
+var noise: float
+var quiet: bool
+var invisible: bool
+## Multiplies how far away it hears the party.
+var hearing: float
+var ability: Dictionary
+var ability_wait := 0
 var state := State.IDLE
 var home: Vector2
 var home_facing: float
@@ -24,6 +32,10 @@ var rounds_lost := 0
 ## Real-time hunting only: seconds to the next decision, and since losing track.
 var think_time := 0.0
 var lost_time := 0.0
+var moving := false
+## Seconds since the party last saw or heard it.
+var seen_ago := Senses.NEVER
+var heard_ago := Senses.NEVER
 var path: Array[Vector2] = []
 
 
@@ -39,12 +51,27 @@ func _init(p_kind: String, placement: Dictionary, p_group: String, data: GameDat
 	sight = stats.sight
 	color = Color(stats.color)
 	pursuit = stats.pursuit
+	noise = stats.noise
+	quiet = stats.get("quiet", false)
+	invisible = stats.get("invisible", false)
+	hearing = stats.get("hearing", 1.0)
+	ability = stats.get("ability", {})
 	pos = Vector2(placement.pos[0], placement.pos[1])
 	facing = deg_to_rad(placement.facing_degrees)
 	home = pos
 	home_facing = facing
 	for p: Array in placement.get("patrol", []):
 		patrol.append(Vector2(p[0], p[1]))
+
+
+## Half as loud when it isn't hunting.
+func loudness() -> float:
+	return noise if state == State.AWARE else noise * 0.5
+
+
+## Practice targets never notice anything.
+func is_dummy() -> bool:
+	return behaviour == "still"
 
 
 func eye() -> Vector3:

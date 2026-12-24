@@ -8,7 +8,7 @@ const HINTS := {
 	Battle.Mode.ORDERS: "The clock is stopped. Click an enemy to attack it, or pick an order below.",
 	Battle.Mode.RESOLVE: "The round is playing out.",
 	Battle.Mode.STEER: "The party's turn to move. Walk with WASD and turn with Q/E. Take your time.",
-	Battle.Mode.WON: "The arena is clear.",
+	Battle.Mode.WON: "Every room is clear.",
 	Battle.Mode.LOST: "The party is down.",
 }
 
@@ -16,6 +16,9 @@ var arena: Node3D
 
 var _title := Label.new()
 var _hint := Label.new()
+var _room := Label.new()
+var _effects := Label.new()
+var _restart := Button.new()
 var _main := Button.new()
 var _rolling := CheckButton.new()
 var _speed := Button.new()
@@ -66,6 +69,14 @@ func setup(p_arena: Node3D) -> void:
 	_friendly.toggled.connect(func(on: bool) -> void:
 		arena.battle.rules.friendly_fire = 0.8 if on else 0.0)
 	top_box.add_child(_friendly)
+	_restart.text = "Reset all rooms"
+	_restart.pressed.connect(arena.restart)
+	top_box.add_child(_restart)
+	_effects.add_theme_color_override("font_color", Color("ffd23f"))
+	top_box.add_child(_effects)
+	_room.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_room.custom_minimum_size.x = 330
+	top_box.add_child(_room)
 
 	var side := _panel(root, Control.PRESET_TOP_RIGHT, Vector2(-12, 12))
 	var side_box := VBoxContainer.new()
@@ -119,7 +130,7 @@ func setup(p_arena: Node3D) -> void:
 	bottom.add_child(cards)
 
 	# Nothing takes keyboard focus, so Space always means the main action.
-	for control: Control in [_main, _rolling, _speed, _view, _friendly]:
+	for control: Control in [_main, _rolling, _speed, _view, _friendly, _restart]:
 		control.focus_mode = Control.FOCUS_NONE
 
 	_tip.add_theme_constant_override("outline_size", 8)
@@ -156,6 +167,15 @@ func refresh() -> void:
 		Battle.Mode.EXPLORE: "Exploring", Battle.Mode.WON: "Victory", Battle.Mode.LOST: "Defeat",
 	}.get(battle.mode, "Round %d" % battle.round_number)
 	_hint.text = HINTS[battle.mode]
+	if battle.ambushed:
+		_title.text = "Ambush!"
+		_hint.text = "The fastest enemies get a free turn."
+	var room: Dictionary = arena.current_room()
+	_room.visible = not room.is_empty()
+	if _room.visible:
+		_room.text = "%s: %s" % [room.name, room.hint]
+	_effects.text = _describe_effects(battle.party)
+	_effects.visible = _effects.text != ""
 	_main.disabled = false
 	match battle.mode:
 		Battle.Mode.EXPLORE: _main.text = "Attack first (Space)"
@@ -166,7 +186,7 @@ func refresh() -> void:
 		Battle.Mode.STEER: _main.text = "Finish moving, %.1f m left (Space)" % (battle.move_budget() - battle.moved)
 		Battle.Mode.RESOLVE:
 			if battle.rolling:
-				_hint.text = "Rolling combat. Move freely: distance costs the slowest characters their turns."
+				_hint.text = _hint.text if battle.ambushed else "Rolling combat. Move freely: distance costs the slowest characters their turns."
 				_main.text = "Stop for orders next round (Space)"
 			elif battle.interrupt_wanted:
 				_main.text = "Interrupting..."
@@ -187,6 +207,15 @@ func refresh() -> void:
 	for card: MemberCard in _cards.values():
 		card.refresh()
 	_refresh_tip(battle)
+
+
+func _describe_effects(party: Party) -> String:
+	var lines: Array[String] = []
+	if party.deafened > 0:
+		lines.append("Deafened for %d s: you can't hear enemies" % ceili(party.deafened))
+	if party.revealing > 0:
+		lines.append("Scan for %d s: nothing is invisible" % ceili(party.revealing))
+	return "\n".join(lines)
 
 
 func _describe_move(battle: Battle) -> String:
@@ -210,7 +239,7 @@ func _describe_turns(battle: Battle) -> String:
 		elif who is Member and who.is_up() and not who.gone:
 			lines.append("[color=%s]%s[/color]" % ["gray" if who.forfeited else "lightgreen", who.name])
 		elif who is Creature and who.is_up():
-			lines.append("[color=salmon]%s[/color]" % who.name)
+			lines.append("[color=salmon]%s[/color]" % battle.display_name(who))
 	return "  ".join(lines)
 
 
@@ -230,8 +259,9 @@ func _refresh_orders(battle: Battle) -> void:
 	for i in m.powers.size():
 		var id: String = m.powers[i]
 		var power: Dictionary = battle.data.powers[id]
+		var can_explore: bool = battle.mode == Battle.Mode.EXPLORE and power.shape in ["heal", "reveal"]
 		var text := "%s, %d energy%s" % [power.name, power.cost, " (C)" if i == 0 else ""]
-		var button := _add_order(text, live and m.energy >= power.cost, func() -> void: arena.choose_power(id))
+		var button := _add_order(text, (live or can_explore) and m.energy >= power.cost, func() -> void: arena.choose_power(id))
 		button.toggle_mode = true
 		button.set_pressed_no_signal(arena.aiming == id)
 	var caption := Label.new()
@@ -252,7 +282,7 @@ func _add_order(text: String, enabled: bool, action: Callable) -> Button:
 
 func _refresh_tip(battle: Battle) -> void:
 	_tip.text = ""
-	if not arena.can_command():
+	if not arena.can_command() and arena.aiming == "":
 		return
 	var m: Member = arena.selected
 	if arena.aiming != "":

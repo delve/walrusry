@@ -1,0 +1,225 @@
+# Rules
+
+This is the reference for how the game plays. When a rule changes, change it
+here in the same commit. Numbers are starting points for tuning. They live in
+`data/`, mostly in `data/rules.json`, under the names shown in `code style`.
+
+**Contents:** [Time](#time) · [Moving](#moving) · [Formation](#formation-and-facing) ·
+[Range](#range) · [Attacks](#attacks) · [Cover](#cover) · [Powers](#powers) ·
+[Sight and sound](#sight-and-sound) · [Starting and ending combat](#starting-and-ending-combat) ·
+[Ambushes](#ambushes) · [Creatures](#creatures) · [Later](#set-aside-for-later)
+
+## Time
+
+- Exploring happens in real time. Combat happens in rounds, in the same space:
+  nobody is moved when it starts or ends.
+- At the start of a round the clock stops. You give each character an order and
+  may give the party a move.
+- Turns then play out by initiative, fastest first. Initiative is speed plus a
+  roll of 1 to 10 (`initiative_die`), rolled every round.
+- **Interrupt.** Once per round, after half the party has gone
+  (`interrupt_after`), you can interrupt. Enemies next in line still act. Play
+  then stops at the next character's turn, and you can change the orders of
+  everyone still to act. Orders you leave alone stand.
+- **Rolling combat.** You can switch this on or off at any time. Rounds follow
+  each other without stopping, and characters repeat their attacks until you
+  give them other orders.
+
+## Moving
+
+- The party moves like one person. Only a small footprint, 0.8 m wide
+  (`party_footprint`, a radius), touches walls, and it slides along walls,
+  corners and creatures.
+- Enemies are kept outside the full formation, a circle 3 m wide
+  (`party_radius`), so they can surround you and block your way.
+- In combat the party gets one move per round, up to 15 m (`full_move`). Its
+  place in the turn order is the average initiative of the standing characters.
+- Moving costs turns. A full move costs every character their turn, and a
+  shorter one costs proportionally fewer, slowest characters first.
+- You choose the greatest distance when giving orders and steer when the party's
+  turn comes. Steering isn't timed and turning is free. If you stop short,
+  characters still to come get their turns back.
+- In rolling combat you steer live, and characters lose turns as the distance
+  adds up.
+
+## Formation and facing
+
+- There are five zones: front, left, right, rear and center. Each holds up to
+  three characters (`zone_capacity`), which caps the party at 15.
+- Which zone faces an enemy depends on where the enemy stands and which way the
+  party is turned.
+- Near a wall the characters squeeze closer together.
+- Changing zones in combat uses the character's turn. Swapping with someone in a
+  full zone uses both turns. It is free while exploring.
+
+## Range
+
+Range is measured by zone: everyone in a zone is equally far from a target. The
+zone nearest the target counts as closest, its two neighbours and the center as
+one step back, and the far side as two. If everyone in a zone is down, it no
+longer shields the zones behind it.
+
+| Range | Reaches | Against an enemy pressed against the front |
+| --- | --- | --- |
+| Close | 1.5 m | Front only |
+| Reach | 3 m | Front, sides and center |
+| Thrown | 15 m | Any zone |
+| Long | 40 m | Any zone |
+
+Creatures follow the same rules when they attack the party.
+
+## Attacks
+
+- Chance to hit is 50 + accuracy − defence, plus the modifiers below, and always
+  between 5% and 95%.
+- Hitting a creature from behind gives +20 (`behind_bonus`). Attacking a
+  defending target gives −20 (`defend_bonus`). Cover also lowers the chance.
+- Damage is the weapon's roll minus armour, and at least 1.
+- A character whose target is out of reach waits, and attacks if it comes within
+  reach later in the round. Otherwise they defend.
+- A character at 0 health is down. Anyone down gets up with 1 health when combat
+  ends. Health and energy recover while exploring.
+
+## Cover
+
+The game checks whether the target's head, chest and legs can be seen.
+
+| Points in view | Chance to hit | Damage from a blast |
+| --- | --- | --- |
+| 3 | No change | Full |
+| 2 | −20 | 80% |
+| 1 | −40 | 60% |
+| 0 | Can't be attacked | None |
+
+Lines are drawn from and to each zone, so part of the party can be exposed at a
+corner while the rest is safe.
+
+## Powers
+
+- Powers cost energy, which only recovers while exploring.
+- **Blast** hits a circle around a point, **cone** spreads out from the
+  character, and **line** hits everything along a straight path. The area is
+  shown before you confirm. It goes off on the character's turn, so creatures
+  may have moved by then.
+- Walls stop area damage and partial cover reduces it.
+- **Friendly fire.** Your own blasts hurt the party at 80% strength
+  (`friendly_fire`). This is a game option and may become part of difficulty.
+- Healing and Scan also work while exploring.
+
+## Sight and sound
+
+The party is always sensed as **one person** standing where the camera is, never
+as the characters at its edges.
+
+**Creatures sensing the party**
+
+- They see in a 120 degree cone, up to their own sight distance, with a clear
+  line. While hunting they look all around.
+- They hear the party within the distances below.
+
+| The party is | In the open | Through a wall |
+| --- | --- | --- |
+| Standing still | 2 m | 1 m |
+| Walking | 5 m | 2.5 m |
+| Running | 11 m | 5.5 m |
+| Fighting | 13 m | 6.5 m |
+
+**The party sensing creatures**
+
+- It sees what is ahead, in a 100 degree view (`party_view_degrees`), with a
+  clear line.
+- It hears creatures that are moving, up to each kind's `noise` distance: the
+  full distance while they hunt and half otherwise. The map marks creatures you
+  can only hear with a yellow ring.
+
+**What changes this**
+
+- **Walls** halve how far sound carries (`wall_muffling`), in both directions.
+  Low cover doesn't.
+- **Quiet** creatures (`quiet`) are never heard.
+- **Invisible** creatures (`invisible`) can't be seen or attacked directly unless
+  a special effect such as Scan reveals them. Area damage still hits them.
+- **Deafened.** Some skills deafen the party for a while. Every creature then
+  counts as silent.
+
+Effects on the whole party run in seconds, and a round counts as 6
+(`seconds_per_round`).
+
+## Starting and ending combat
+
+- A creature that notices the party hunts it in real time and alerts its group
+  within 10 m (`alert_radius`). The "!" over it never shows through walls.
+- Combat starts when:
+  - the party sees a creature that is hunting it;
+  - a hunter it can't see gets within striking distance with a clear line: 6 m
+    (`ambush_distance`), or 12 m for ranged creatures;
+  - you choose to attack first.
+- Combat ends only when nothing is hunting the party any more, so the end of
+  combat means that it's safe.
+
+## Ambushes
+
+Combat starts with an ambush when a hunter gets to the party undetected:
+
+1. **From out of sight.** It is within striking distance, the party can't see it
+   because it is outside the view or invisible, and the party hasn't heard it in
+   the last 2 seconds (`party_memory_seconds`).
+2. **At close range.** It is silent and comes into view within 6 m
+   (`discovery_distance`), for example around a corner. It doesn't count if you
+   saw it in the last 2 seconds.
+
+A creature is silent if it is quiet, or if the party is deafened.
+
+In an ambush the fastest half of the hunting enemies (`ambush_share`), rounded
+up, each take a free turn before round 1. At least three do (`ambush_minimum`),
+or all of them if there are fewer. Nobody in the party can act or move until the
+free turns are over.
+
+## Creatures
+
+Creatures take up space and can't overlap, so narrow places bunch them up.
+
+**Behaviour in a fight**
+
+| `behaviour` | What it does |
+| --- | --- |
+| `rush` | Takes the shortest way to the party |
+| `flank` | Circles to the side or rear |
+| `shoot` | Keeps its distance and looks for a clear line |
+| `still` | A practice target: never notices or moves |
+
+**Chasing** (`pursuit`)
+
+| Setting | What it does |
+| --- | --- |
+| `search_rounds` | How long it searches after losing track. While exploring, 4 seconds count as a round. |
+| `leash` | Turns back this far from its post |
+| `tracks` | Follows your real position while it searches |
+| `never_gives_up` | Always knows where you are |
+
+A creature that gives up goes home and ignores the party on the way unless it is
+attacked. It heals quickly: a quarter of its health per round, or 12% per second
+outside combat. Wearing a group down by hitting and running doesn't work, but
+luring one away and finishing it does.
+
+**Kinds**
+
+| Kind | Fights by | Special |
+| --- | --- | --- |
+| Rusher | Rushing | Searches for 2 rounds |
+| Guard | Rushing | Leashed to 13 m, doesn't search |
+| Shooter | Shooting | Leashed to 14 m |
+| Flanker | Flanking | Tracks you for 4 rounds |
+| Prowler | Flanking | Quiet |
+| Phantom | Flanking | Quiet and invisible |
+| Howler | Shooting | Keen hearing. Shrieks when it notices you, through walls too: deafens the party for 30 seconds and wakes its group. |
+| Apex | Rushing | Never gives up |
+
+## Set aside for later
+
+- Character abilities that prevent ambushes.
+- Ground that makes you louder or quieter, and other stealth rules. They belong
+  in `core/senses.gd`.
+- Friendly fire as part of the difficulty setting.
+- Creatures that spread out to avoid area damage.
+- Races, classes and skills.

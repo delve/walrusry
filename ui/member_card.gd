@@ -56,6 +56,8 @@ func _describe(battle: Battle) -> String:
 		return "%d/%d" % [ceili(member.hp), member.max_hp]
 	if member.forfeited:
 		return "Moving"
+	if battle.ambushed:
+		return "Ambushed"
 	if member.gone:
 		return "Defending" if member.defending else "Done"
 	match member.order.type:

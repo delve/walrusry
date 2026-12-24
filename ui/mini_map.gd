@@ -1,6 +1,7 @@
 class_name MiniMap
 extends Control
-## The party from above, always facing up, with whatever it can see.
+## The party from above, always facing up, with whatever it can see. Rings mark
+## creatures it can only hear.
 
 const RANGE := 18.0
 
@@ -27,3 +28,6 @@ func _draw() -> void:
 			var at := c.pos - party.pos
 			draw_circle(at, c.radius, c.color.lightened(0.2))
 			draw_line(at, at + Angles.to_dir(c.facing) * (c.radius + 0.6), Color.WHITE, 0.15)
+		elif battle.mode == Battle.Mode.EXPLORE and c.heard_ago < 0.5:
+			var pulse := fmod(Time.get_ticks_msec() / 700.0, 1.0)
+			draw_arc(c.pos - party.pos, 0.6 + pulse * 1.8, 0, TAU, 24, Color(1, 0.85, 0.3, 1 - pulse), 0.25)

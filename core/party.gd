@@ -14,6 +14,16 @@ var facing: float
 var radius: float
 var footprint: float
 var terrain: Terrain
+## How far the party can be heard in the open right now.
+var noise := 0.0
+## Seconds left of effects on the whole party.
+var deafened := 0.0
+var revealing := 0.0
+
+
+func pass_time(seconds: float) -> void:
+	deafened = maxf(0.0, deafened - seconds)
+	revealing = maxf(0.0, revealing - seconds)
 
 
 func living() -> Array[Member]:

@@ -6,5 +6,5 @@
   { "name": "Marl",  "zone": "right",  "hp": 48, "energy": 0,  "speed": 10, "accuracy": 24, "defence": 12, "armour": 2, "weapon": "glaive", "powers": [] },
   { "name": "Sio",   "zone": "center", "hp": 34, "energy": 20, "speed": 12, "accuracy": 18, "defence": 8,  "armour": 1, "weapon": "pistol", "powers": ["frag"] },
   { "name": "Tam",   "zone": "center", "hp": 36, "energy": 21, "speed": 8,  "accuracy": 16, "defence": 8,  "armour": 1, "weapon": "pistol", "powers": ["patch"] },
-  { "name": "Wren",  "zone": "rear",   "hp": 38, "energy": 0,  "speed": 14, "accuracy": 28, "defence": 10, "armour": 1, "weapon": "rifle",  "powers": [] }
+  { "name": "Wren",  "zone": "rear",   "hp": 38, "energy": 12, "speed": 14, "accuracy": 28, "defence": 10, "armour": 1, "weapon": "rifle",  "powers": ["scan"] }
 ]

@@ -23,6 +23,8 @@ var _zoom := 20.0
 ## 1 while the camera glides between views, falling to 0.
 var _glide := 0.0
 var _was_overhead := false
+## Creatures in view this frame.
+var _visible_now: Dictionary = {}
 var _hud: Hud
 var _bodies := Node3D.new()
 var _creature_nodes: Dictionary = {}
@@ -79,6 +81,10 @@ func _process(delta: float) -> void:
 			break
 	if battle.mode != was:
 		_on_mode_changed()
+	_visible_now.clear()
+	for c in battle.living_creatures():
+		if battle.senses.anyone_sees(c):
+			_visible_now[c] = true
 	_place_bodies(delta)
 	_place_camera(delta)
 	_update_aim()
@@ -204,14 +210,26 @@ func use_first_power() -> void:
 
 
 func choose_power(id: String) -> void:
-	if can_command() and selected.energy >= battle.data.powers[id].cost:
+	var instant: bool = battle.data.powers[id].shape == "reveal"
+	if instant and battle.mode == Battle.Mode.EXPLORE:
+		battle.use_while_exploring(selected, {type = "power", id = id})
+	elif instant and selected.energy >= battle.data.powers[id].cost:
+		give_order({type = "power", id = id})
+	elif battle.mode == Battle.Mode.EXPLORE and battle.data.powers[id].shape == "heal":
+		aiming = "" if aiming == id else id
+	elif can_command() and selected.energy >= battle.data.powers[id].cost:
 		aiming = "" if aiming == id else id
 
 
 ## A party card was clicked: heal that ally, or select them.
 func pick_member(m: Member) -> void:
 	if aiming != "" and battle.data.powers[aiming].shape == "heal":
-		give_order({type = "power", id = aiming, ally = m})
+		var order := {type = "power", id = aiming, ally = m}
+		if battle.mode == Battle.Mode.EXPLORE:
+			battle.use_while_exploring(selected, order)
+			aiming = ""
+		else:
+			give_order(order)
 	else:
 		select(m)
 
@@ -380,11 +398,27 @@ func _build_terrain() -> void:
 	ground.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	ground.uv1_scale = Vector3(size.x / 4, size.y / 4, 1)
 	_mesh(floor_mesh, ground, Vector3(size.x / 2, 0, size.y / 2), _bodies)
+	for room in battle.rooms:
+		_build_sign(room)
 	for b in battle.terrain.boxes:
 		var box := BoxMesh.new()
 		box.size = b.size
 		var color := Color("a39a86") if b.size.y > 2 else Color("c2a05a")
 		_mesh(box, _solid(color), b.get_center(), _bodies)
+
+
+## The room's name over its door, facing the hall.
+func _build_sign(room: Dictionary) -> void:
+	var middle: Vector2 = room.area.get_center()
+	var north := middle.y < battle.terrain.size.y / 2
+	var label := Label3D.new()
+	label.text = room.name
+	label.font_size = 96
+	label.pixel_size = 0.006
+	label.outline_size = 24
+	label.position = Vector3(middle.x, 3.4, room.area.end.y + 1.05 if north else room.area.position.y - 1.05)
+	label.rotation.y = 0.0 if north else PI
+	_bodies.add_child(label)
 
 
 func _build_party() -> void:
@@ -433,10 +467,14 @@ func _build_creature(c: Creature) -> void:
 
 
 func _seen(c: Creature) -> bool:
-	for zone in Party.ZONES:
-		if battle.terrain.visible_points(battle.party.zone_eye(zone), c.pos, c.height) > 0:
-			return true
-	return false
+	return _visible_now.has(c)
+
+
+func current_room() -> Dictionary:
+	for room in battle.rooms:
+		if room.area.has_point(battle.party.pos):
+			return room
+	return {}
 
 
 func _place_bodies(delta: float) -> void:
@@ -504,9 +542,11 @@ func _on_effect(kind: String, info: Dictionary) -> void:
 		"miss": _float_text("miss", info.at, Color("dddddd"))
 		"heal": _float_text("+%d" % info.amount, info.at, Color("8be28b"))
 		"notice":
-			if battle.has_clear_line(info.creature):
+			if battle.senses.has_clear_line(info.creature) and not battle.senses.is_hidden(info.creature):
 				_float_text("!", info.creature.pos, Color("ff6b5e"), false)
 		"shot": _streak(info.from, info.to, 0.05, Color("fff3b0"))
+		"shriek": _ring(info.at, 18.0, Color("ffe066"))
+		"reveal": _ring(info.at, 14.0, Color("7fe0ff"))
 		"blast":
 			var ball := SphereMesh.new()
 			ball.radius = info.power.radius
@@ -532,6 +572,17 @@ func _burst(mesh: Mesh, at: Vector3, angles: Vector3) -> void:
 	var tween := node.create_tween()
 	tween.tween_property(node, "scale", Vector3.ONE, 0.18)
 	tween.tween_property(node.material_override, "albedo_color:a", 0.0, 0.35)
+	tween.tween_callback(node.queue_free)
+
+
+func _ring(at: Vector2, width: float, color: Color) -> void:
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.94
+	ring.outer_radius = 1.0
+	var node := _mesh(ring, _flat(Color(color, 0.8)), Vector3(at.x, 0.8, at.y), _bodies)
+	var tween := node.create_tween()
+	tween.tween_property(node, "scale", Vector3(width, 1, width), 0.7)
+	tween.parallel().tween_property(node.material_override, "albedo_color:a", 0.0, 0.7)
 	tween.tween_callback(node.queue_free)
 
 

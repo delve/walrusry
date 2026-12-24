@@ -1,46 +1,196 @@
 {
-  "size": [60, 44],
-  "start": { "pos": [9, 36], "facing_degrees": 90 },
+  "size": [84, 45],
+  "start": { "pos": [2.5, 22.5], "facing_degrees": 90 },
   "boxes": [
-    { "rect": [-1, -1, 62, 1], "height": 4 },
-    { "rect": [-1, 44, 62, 1], "height": 4 },
-    { "rect": [-1, 0, 1, 44], "height": 4 },
-    { "rect": [60, 0, 1, 44], "height": 4 },
-    { "rect": [18, 26, 12, 8], "height": 4 },
-    { "rect": [18, 38, 12, 6], "height": 4 },
-    { "rect": [0, 25, 4, 1], "height": 4 },
-    { "rect": [9, 25, 9, 1], "height": 4 },
-    { "rect": [29, 0, 1, 10], "height": 4 },
-    { "rect": [29, 16, 1, 10], "height": 4 },
-    { "rect": [30, 21, 12, 1], "height": 4 },
-    { "rect": [47, 21, 13, 1], "height": 4 },
-    { "rect": [37, 27, 1.5, 1.5], "height": 4 },
-    { "rect": [37, 39, 1.5, 1.5], "height": 4 },
-    { "rect": [49, 28, 1.5, 1.5], "height": 4 },
-    { "rect": [41, 32, 0.8, 7], "height": 1.1 },
-    { "rect": [8, 14, 6, 0.8], "height": 1.1 },
-    { "rect": [18, 5, 0.8, 8], "height": 1.1 },
-    { "rect": [13, 6, 1.5, 1.5], "height": 4 },
-    { "rect": [20, 19, 1.5, 1.5], "height": 4 },
-    { "rect": [40, 8, 1.5, 1.5], "height": 4 },
-    { "rect": [40, 14, 5, 0.8], "height": 1.1 }
+    {"rect": [-1, -1, 86, 1], "height": 4},
+    {"rect": [-1, 45, 86, 1], "height": 4},
+    {"rect": [-1, 0, 1, 45], "height": 4},
+    {"rect": [84, 0, 1, 45], "height": 4},
+    {"rect": [0, 18, 6.5, 1], "height": 4},
+    {"rect": [9.5, 18, 7.5, 1], "height": 4},
+    {"rect": [0, 26, 6.5, 1], "height": 4},
+    {"rect": [9.5, 26, 7.5, 1], "height": 4},
+    {"rect": [16, 0, 1, 18], "height": 4},
+    {"rect": [16, 27, 1, 18], "height": 4},
+    {"rect": [17, 18, 6.5, 1], "height": 4},
+    {"rect": [26.5, 18, 7.5, 1], "height": 4},
+    {"rect": [17, 26, 6.5, 1], "height": 4},
+    {"rect": [26.5, 26, 7.5, 1], "height": 4},
+    {"rect": [33, 0, 1, 18], "height": 4},
+    {"rect": [33, 27, 1, 18], "height": 4},
+    {"rect": [34, 18, 6.5, 1], "height": 4},
+    {"rect": [43.5, 18, 7.5, 1], "height": 4},
+    {"rect": [34, 26, 6.5, 1], "height": 4},
+    {"rect": [43.5, 26, 7.5, 1], "height": 4},
+    {"rect": [50, 0, 1, 18], "height": 4},
+    {"rect": [50, 27, 1, 18], "height": 4},
+    {"rect": [51, 18, 6.5, 1], "height": 4},
+    {"rect": [60.5, 18, 7.5, 1], "height": 4},
+    {"rect": [51, 26, 6.5, 1], "height": 4},
+    {"rect": [60.5, 26, 7.5, 1], "height": 4},
+    {"rect": [67, 0, 1, 18], "height": 4},
+    {"rect": [67, 27, 1, 18], "height": 4},
+    {"rect": [68, 18, 6.5, 1], "height": 4},
+    {"rect": [77.5, 18, 6.5, 1], "height": 4},
+    {"rect": [68, 26, 6.5, 1], "height": 4},
+    {"rect": [77.5, 26, 6.5, 1], "height": 4}
   ],
-  "groups": [
-    { "name": "pack", "creatures": [
-      { "kind": "rusher", "pos": [49, 34], "facing_degrees": 270 },
-      { "kind": "rusher", "pos": [50.5, 36], "facing_degrees": 270 },
-      { "kind": "rusher", "pos": [49, 38], "facing_degrees": 270 },
-      { "kind": "rusher", "pos": [52, 34], "facing_degrees": 270 },
-      { "kind": "rusher", "pos": [53, 37], "facing_degrees": 200 },
-      { "kind": "rusher", "pos": [52, 40], "facing_degrees": 300 } ] },
-    { "name": "stalkers", "creatures": [
-      { "kind": "flanker", "pos": [4, 6], "facing_degrees": 180, "patrol": [[4, 6], [5, 19]] },
-      { "kind": "flanker", "pos": [24, 23], "facing_degrees": 270, "patrol": [[24, 23], [11, 20]] } ] },
-    { "name": "sentries", "creatures": [
-      { "kind": "shooter", "pos": [21, 6], "facing_degrees": 270 },
-      { "kind": "shooter", "pos": [21, 11], "facing_degrees": 270 },
-      { "kind": "shooter", "pos": [25, 8], "facing_degrees": 200 } ] },
-    { "name": "apex", "creatures": [
-      { "kind": "apex", "pos": [52, 8], "facing_degrees": 200 } ] }
+  "rooms": [
+    {
+      "name": "Sneaking",
+      "hint": "These rushers have their backs to you. Walking is heard 5 m away and running 11 m. Walk up behind them, then attack first with Space for +20 to hit.",
+      "origin": [0, 0], "size": [16, 18],
+      "boxes": [
+        {"rect": [3, 9, 3, 0.8], "height": 1.1},
+        {"rect": [11, 11, 1.5, 1.5], "height": 4}
+      ],
+      "creatures": [
+        {"kind": "rusher", "pos": [5, 4], "facing_degrees": 0},
+        {"kind": "rusher", "pos": [8, 3], "facing_degrees": 0},
+        {"kind": "rusher", "pos": [11, 4], "facing_degrees": 0}
+      ]
+    },
+    {
+      "name": "Cover",
+      "hint": "The shooters stand behind low walls. Aim at them to see how cover lowers your chance to hit, then use the pillars and low walls yourself.",
+      "origin": [17, 0], "size": [16, 18],
+      "boxes": [
+        {"rect": [5, 14, 6, 0.8], "height": 4},
+        {"rect": [2, 5, 4, 0.8], "height": 1.1},
+        {"rect": [10, 5, 4, 0.8], "height": 1.1},
+        {"rect": [3, 10, 3.5, 0.8], "height": 1.1},
+        {"rect": [9.5, 10, 3.5, 0.8], "height": 1.1},
+        {"rect": [7.3, 7.5, 1.4, 1.4], "height": 4}
+      ],
+      "creatures": [
+        {"kind": "shooter", "pos": [4, 3.5], "facing_degrees": 180},
+        {"kind": "shooter", "pos": [12, 3.5], "facing_degrees": 180},
+        {"kind": "shooter", "pos": [8, 2], "facing_degrees": 180}
+      ]
+    },
+    {
+      "name": "Luring",
+      "hint": "A pack of six. Let them notice you, back out into the hall and around the corner, then throw a frag charge when they bunch up in the passage.",
+      "origin": [34, 0], "size": [16, 18],
+      "boxes": [
+        {"rect": [0, 8, 6, 10], "height": 4},
+        {"rect": [10, 8, 6, 10], "height": 4}
+      ],
+      "creatures": [
+        {"kind": "rusher", "pos": [3, 3], "facing_degrees": 90},
+        {"kind": "rusher", "pos": [3, 5.5], "facing_degrees": 90},
+        {"kind": "rusher", "pos": [6, 2], "facing_degrees": 90},
+        {"kind": "rusher", "pos": [10, 2], "facing_degrees": 270},
+        {"kind": "rusher", "pos": [13, 3], "facing_degrees": 270},
+        {"kind": "rusher", "pos": [13, 5.5], "facing_degrees": 270}
+      ]
+    },
+    {
+      "name": "Flankers",
+      "hint": "Flankers circle round to your weakest side. Turn the party to face them, or move tougher characters to the zones they go for.",
+      "origin": [51, 0], "size": [16, 18],
+      "boxes": [
+        {"rect": [5, 14, 6, 0.8], "height": 4},
+        {"rect": [4, 8, 1.5, 1.5], "height": 4},
+        {"rect": [10.5, 8, 1.5, 1.5], "height": 4},
+        {"rect": [7.3, 3.5, 1.5, 1.5], "height": 4}
+      ],
+      "creatures": [
+        {"kind": "flanker", "pos": [2.5, 3], "facing_degrees": 180, "patrol": [[2.5, 3], [2.5, 11]]},
+        {"kind": "flanker", "pos": [13.5, 11], "facing_degrees": 0, "patrol": [[13.5, 11], [13.5, 3]]}
+      ]
+    },
+    {
+      "name": "Guards",
+      "hint": "Guards turn back once they are 13 m from their post, and heal quickly on the way. Draw them out one at a time and finish each before it gets home.",
+      "origin": [68, 0], "size": [16, 18],
+      "boxes": [
+        {"rect": [5, 14, 6, 0.8], "height": 4},
+        {"rect": [0, 7, 5, 0.8], "height": 4},
+        {"rect": [11, 7, 5, 0.8], "height": 4}
+      ],
+      "creatures": [
+        {"kind": "guard", "pos": [3, 4], "facing_degrees": 180},
+        {"kind": "guard", "pos": [8, 3], "facing_degrees": 180},
+        {"kind": "guard", "pos": [13, 4], "facing_degrees": 180}
+      ]
+    },
+    {
+      "name": "Practice range",
+      "hint": "Dummies never fight back. Press Space to stop the clock, then try weapon ranges, cover, zones and area powers. Mind your own front row.",
+      "origin": [0, 27], "size": [16, 18],
+      "boxes": [
+        {"rect": [2, 8, 4, 0.8], "height": 1.1},
+        {"rect": [12.2, 8.5, 1, 3], "height": 4}
+      ],
+      "creatures": [
+        {"kind": "dummy", "pos": [8, 4], "facing_degrees": 0},
+        {"kind": "dummy", "pos": [4, 10], "facing_degrees": 0},
+        {"kind": "dummy", "pos": [13.8, 12], "facing_degrees": 0},
+        {"kind": "dummy", "pos": [7, 13], "facing_degrees": 0},
+        {"kind": "dummy", "pos": [8.5, 13], "facing_degrees": 0},
+        {"kind": "dummy", "pos": [7.7, 14.5], "facing_degrees": 0},
+        {"kind": "dummy", "pos": [9.3, 14.6], "facing_degrees": 0}
+      ]
+    },
+    {
+      "name": "Quiet hunters",
+      "hint": "Prowlers make no sound. Turn a corner into one, or let one reach your back, and the fastest of them get a free turn.",
+      "origin": [17, 27], "size": [16, 18],
+      "boxes": [
+        {"rect": [0, 5, 11, 1], "height": 4},
+        {"rect": [5, 10, 11, 1], "height": 4}
+      ],
+      "creatures": [
+        {"kind": "prowler", "pos": [9, 7.5], "facing_degrees": 90},
+        {"kind": "prowler", "pos": [3.5, 12.5], "facing_degrees": 0},
+        {"kind": "prowler", "pos": [13, 14], "facing_degrees": 270}
+      ]
+    },
+    {
+      "name": "Deafened",
+      "hint": "Something in here shrieks when it hears you. While your ears ring you can't hear anything coming, so watch your back.",
+      "origin": [34, 27], "size": [16, 18],
+      "boxes": [
+        {"rect": [5.5, 0, 1, 12], "height": 4},
+        {"rect": [9.5, 3, 1, 9], "height": 4},
+        {"rect": [10.5, 12, 5.5, 1], "height": 4}
+      ],
+      "creatures": [
+        {"kind": "howler", "pos": [3.6, 7], "facing_degrees": 90},
+        {"kind": "rusher", "pos": [13.5, 7], "facing_degrees": 180},
+        {"kind": "rusher", "pos": [12.5, 9.5], "facing_degrees": 180},
+        {"kind": "rusher", "pos": [14.5, 10], "facing_degrees": 180}
+      ]
+    },
+    {
+      "name": "Unseen",
+      "hint": "Phantoms are invisible. Choose Wren and use Scan before you go in, or catch them in a blast you aim by guesswork.",
+      "origin": [51, 27], "size": [16, 18],
+      "boxes": [
+        {"rect": [5, 3.5, 6, 0.8], "height": 4},
+        {"rect": [3, 9, 1.5, 1.5], "height": 4},
+        {"rect": [11.5, 9, 1.5, 1.5], "height": 4}
+      ],
+      "creatures": [
+        {"kind": "phantom", "pos": [4, 14], "facing_degrees": 0},
+        {"kind": "phantom", "pos": [8, 15.5], "facing_degrees": 0},
+        {"kind": "phantom", "pos": [12, 14], "facing_degrees": 0}
+      ]
+    },
+    {
+      "name": "Apex",
+      "hint": "The Apex never gives up. Once it hunts you, one side has to fall.",
+      "origin": [68, 27], "size": [16, 18],
+      "boxes": [
+        {"rect": [5, 3.5, 6, 0.8], "height": 4},
+        {"rect": [3, 9, 1.5, 1.5], "height": 4},
+        {"rect": [11.5, 9, 1.5, 1.5], "height": 4},
+        {"rect": [6, 13, 4, 0.8], "height": 1.1}
+      ],
+      "creatures": [
+        {"kind": "apex", "pos": [8, 15.5], "facing_degrees": 0}
+      ]
+    }
   ]
 }

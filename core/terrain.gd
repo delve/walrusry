@@ -3,9 +3,12 @@ extends RefCounted
 ## Solid boxes on a flat floor: collision, lines of sight and path finding.
 
 const CELL := 0.5
+## Boxes are sorted into squares of this size, so that checks only look nearby.
+const BUCKET := 4.0
 
 var size: Vector2
 var boxes: Array[AABB] = []
+var _buckets: Dictionary = {}
 var _grids: Dictionary = {}
 
 
@@ -13,11 +16,38 @@ func _init(p_size: Vector2, box_data: Array) -> void:
 	size = p_size
 	for b: Dictionary in box_data:
 		var r: Array = b.rect
-		boxes.append(AABB(Vector3(r[0], 0, r[1]), Vector3(r[2], b.height, r[3])))
+		add_box(AABB(Vector3(r[0], 0, r[1]), Vector3(r[2], b.height, r[3])))
+
+
+func add_box(box: AABB) -> void:
+	boxes.append(box)
+	_grids.clear()
+	var low := _bucket(Vector2(box.position.x, box.position.z))
+	var high := _bucket(Vector2(box.end.x, box.end.z))
+	for x in range(low.x, high.x + 1):
+		for y in range(low.y, high.y + 1):
+			_buckets.get_or_add(Vector2i(x, y), []).append(box)
+
+
+func _bucket(pos: Vector2) -> Vector2i:
+	return Vector2i((pos / BUCKET).floor())
+
+
+## Boxes that may touch the rectangle around a point.
+func _near(pos: Vector2, reach: float) -> Array:
+	var low := _bucket(pos - Vector2.ONE * reach)
+	var high := _bucket(pos + Vector2.ONE * reach)
+	if low == high:
+		return _buckets.get(low, [])
+	var found: Array = []
+	for x in range(low.x, high.x + 1):
+		for y in range(low.y, high.y + 1):
+			found.append_array(_buckets.get(Vector2i(x, y), []))
+	return found
 
 
 func hits_circle(pos: Vector2, radius: float) -> bool:
-	for b in boxes:
+	for b: AABB in _near(pos, radius):
 		var nearest := Vector2(
 			clampf(pos.x, b.position.x, b.end.x), clampf(pos.y, b.position.z, b.end.z))
 		if nearest.distance_squared_to(pos) < radius * radius:
@@ -30,7 +60,7 @@ func hits_circle(pos: Vector2, radius: float) -> bool:
 func push_out(pos: Vector2, radius: float) -> Vector2:
 	for attempt in 3:
 		var moved := false
-		for b in boxes:
+		for b: AABB in _near(pos, radius):
 			var nearest := Vector2(
 				clampf(pos.x, b.position.x, b.end.x), clampf(pos.y, b.position.z, b.end.z))
 			var away := pos - nearest
@@ -51,7 +81,7 @@ func stop_at_walls(from: Vector2, to: Vector2, margin: float) -> Vector2:
 	var dir := (to - from) / length
 	var beyond := from + dir * (length + margin)
 	var free := length + margin
-	for b in boxes:
+	for b: AABB in _near((from + to) / 2, length / 2 + margin):
 		var hit: Variant = b.intersects_segment(Vector3(from.x, 0.1, from.y), Vector3(beyond.x, 0.1, beyond.y))
 		if hit != null:
 			free = minf(free, from.distance_to(Vector2(hit.x, hit.z)))
@@ -59,9 +89,31 @@ func stop_at_walls(from: Vector2, to: Vector2, margin: float) -> Vector2:
 
 
 func line_clear(from: Vector3, to: Vector3) -> bool:
-	for b in boxes:
-		if b.intersects_segment(from, to) != null:
-			return false
+	# Walk the squares under the line, one border crossing at a time.
+	var start := Vector2(from.x, from.z) / BUCKET
+	var end := Vector2(to.x, to.z) / BUCKET
+	var cell := Vector2i(start.floor())
+	var last := Vector2i(end.floor())
+	var along := end - start
+	var step := Vector2i(signi(last.x - cell.x), signi(last.y - cell.y))
+	var gap := Vector2(INF, INF)
+	var next := Vector2(INF, INF)
+	if step.x != 0:
+		gap.x = absf(1.0 / along.x)
+		next.x = (cell.x + maxi(step.x, 0) - start.x) / along.x
+	if step.y != 0:
+		gap.y = absf(1.0 / along.y)
+		next.y = (cell.y + maxi(step.y, 0) - start.y) / along.y
+	for i in absi(last.x - cell.x) + absi(last.y - cell.y) + 1:
+		for b: AABB in _buckets.get(cell, []):
+			if b.intersects_segment(from, to) != null:
+				return false
+		if next.x < next.y:
+			cell.x += step.x
+			next.x += gap.x
+		else:
+			cell.y += step.y
+			next.y += gap.y
 	return true
 
 

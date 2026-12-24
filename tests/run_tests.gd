@@ -79,10 +79,11 @@ func test_cover() -> void:
 	var low := b.assess_attack(wren, b.creatures[0])
 	check(low.visible in [1, 2], "a low wall hides part of the target")
 	b.terrain.boxes.clear()
+	b.terrain._buckets.clear()
 	var open := b.assess_attack(wren, b.creatures[0])
 	check(open.visible == 3 and is_equal_approx(open.chance - low.chance, (3 - low.visible) * 20.0),
 			"each hidden point costs 20")
-	b.terrain.boxes.append(AABB(Vector3(17, 0, 12), Vector3(6, 4, 1)))
+	b.terrain.add_box(AABB(Vector3(17, 0, 12), Vector3(6, 4, 1)))
 	check(not b.assess_attack(wren, b.creatures[0]).ok, "a tall wall blocks the shot")
 
 
@@ -208,8 +209,7 @@ func test_notice_and_give_up() -> void:
 	b.start_combat()
 	b.creatures[0].pos = Vector2(4, 4)
 	c.home = Vector2(12, 4)
-	b.terrain.boxes.append(AABB(Vector3(0, 0, 14), Vector3(40, 4, 1)))
-	b.terrain._grids.clear()
+	b.terrain.add_box(AABB(Vector3(0, 0, 14), Vector3(40, 4, 1)))
 	for i in 6:
 		if b.mode == Battle.Mode.ORDERS:
 			b.confirm_orders()
@@ -225,9 +225,9 @@ func test_detection_uses_one_person() -> void:
 	var b := field([{rect = [5, 14, 15.6, 1], height = 4}], [foe("rusher", 21, 8)])
 	var c := b.creatures[0]
 	check(b.terrain.visible_points(c.eye(), b.party.zone_pos("right"), Party.BODY_HEIGHT) > 0, "the right flank is in view")
-	check(not b.senses_party(c), "an exposed flank isn't noticed")
+	check(not b.senses.creature_senses_party(c), "an exposed flank isn't noticed")
 	b.party.pos.x = 21.5
-	check(b.senses_party(c), "stepping out is noticed")
+	check(b.senses.creature_senses_party(c), "stepping out is noticed")
 
 
 func test_unseen_hunters_stay_in_real_time() -> void:
@@ -240,7 +240,7 @@ func test_unseen_hunters_stay_in_real_time() -> void:
 	for i in 400:
 		if b.mode == Battle.Mode.EXPLORE:
 			b.tick(0.05)
-	check(b.mode == Battle.Mode.ORDERS and b.has_clear_line(c), "combat starts once it is in the open")
+	check(b.mode == Battle.Mode.ORDERS and b.senses.has_clear_line(c), "combat starts once it is in the open")
 
 
 func test_combat_starts_on_sight() -> void:
@@ -252,20 +252,142 @@ func test_combat_starts_on_sight() -> void:
 	check(b.mode == Battle.Mode.ORDERS, "a hunter in view starts combat")
 
 
-func test_ambush_from_behind() -> void:
-	for kind: String in ["rusher", "shooter"]:
-		var b := field([], [foe(kind, 20, 38, 0)])
-		var c := b.creatures[0]
-		b._make_aware(c)
-		b.tick(0.05)
-		check(b.mode == Battle.Mode.EXPLORE, "%s: far behind isn't seen" % kind)
-		for i in 400:
+## Lets a hunter come up behind the party and returns the battle at contact.
+func stalked_by(kind: String, prepare := Callable()) -> Battle:
+	var b := field([], [foe(kind, 20, 38, 0)])
+	if prepare.is_valid():
+		prepare.call(b)
+	b._make_aware(b.creatures[0])
+	b.tick(0.05)
+	check(b.mode == Battle.Mode.EXPLORE, "%s: far behind isn't seen" % kind)
+	for i in 600:
+		if b.mode == Battle.Mode.EXPLORE:
+			b.tick(0.05)
+	return b
+
+
+func test_coming_up_from_behind() -> void:
+	for kind: String in ["rusher", "shooter", "flanker"]:
+		var b := stalked_by(kind)
+		check(b.mode == Battle.Mode.ORDERS and not b.ambushed, "%s is heard coming, so no ambush" % kind)
+	var quiet := stalked_by("prowler")
+	check(quiet.ambushed and quiet.mode == Battle.Mode.RESOLVE, "a quiet prowler ambushes")
+	check(not quiet.party.members.any(func(m: Member) -> bool: return quiet.can_order(m)), "nobody can act yet")
+	run(quiet)
+	check(quiet.mode == Battle.Mode.ORDERS and quiet.round_number == 1 and not quiet.ambushed, "then round 1 starts")
+	var deaf := stalked_by("rusher", func(b: Battle) -> void: b.party.deafened = 60.0)
+	check(deaf.ambushed, "a deafened party is ambushed by anything")
+
+
+func test_quiet_creature_round_a_corner() -> void:
+	# The party walks past the end of a wall with a prowler right behind it.
+	for kind: String in ["prowler", "rusher"]:
+		var b := field([{rect = [10, 15, 9, 1], height = 4}], [foe(kind, 17.5, 13, 90)])
+		b._make_aware(b.creatures[0])
+		for i in 600:
 			if b.mode == Battle.Mode.EXPLORE:
+				b.steer(Vector2(0, 1) if b.party.pos.y > 14 else Vector2.ZERO, 0, false, 0.05)
 				b.tick(0.05)
-		var distance := c.pos.distance_to(b.party.pos)
-		var limit := 12.0 if kind == "shooter" else 6.0
-		check(b.mode == Battle.Mode.ORDERS and distance <= limit and distance > limit - 1,
-				"%s: combat starts just before it can strike (%.1f m)" % [kind, distance])
+		check(b.mode != Battle.Mode.EXPLORE and b.ambushed == (kind == "prowler"),
+				"%s: only a quiet creature surprises you up close" % kind)
+	var far := field([], [foe("prowler", 20, 8, 180)])
+	far.tick(0.05)
+	check(far.mode == Battle.Mode.ORDERS and not far.ambushed, "a quiet creature seen from afar doesn't ambush")
+	var watched := field([], [foe("prowler", 20, 15.5, 0)])
+	watched.party.noise = 0
+	for i in 10:
+		watched.tick(0.05)
+	watched._make_aware(watched.creatures[0])
+	watched.tick(0.05)
+	check(watched.mode == Battle.Mode.ORDERS and not watched.ambushed, "nor does one you were already watching")
+
+
+func test_who_gets_a_free_turn() -> void:
+	for count: int in [1, 2, 3, 5, 7, 8]:
+		var foes: Array = []
+		for i in count:
+			foes.append(foe("flanker" if i < 2 else "rusher", 4 + i * 4, 4))
+		var b := field([], foes)
+		for c in b.creatures:
+			c.state = Creature.State.AWARE
+		var first := b.ambushers()
+		var expected: int = {1: 1, 2: 2, 3: 3, 5: 3, 7: 4, 8: 4}[count]
+		check(first.size() == expected, "%d hunters: %d free turns" % [count, expected])
+		check(first[0].kind == "flanker" and (count < 2 or first[1].kind == "flanker"), "the fastest go first")
+
+
+func test_ambushes_hurt() -> void:
+	var total := 0.0
+	for battle_seed in range(1, 21):
+		var b := field([], [foe("prowler", 17, 27, 0), foe("prowler", 20, 27, 0), foe("prowler", 23, 27, 0)])
+		b.rng.seed = battle_seed
+		for c in b.creatures:
+			b._make_aware(c)
+		while b.mode != Battle.Mode.ORDERS:
+			b.tick(0.05)
+		for m in b.party.members:
+			total += m.max_hp - m.hp
+	print("  average damage from three prowlers: %.0f" % (total / 20))
+	check(total / 20 > 12, "the free turns do real damage")
+
+
+func test_invisible() -> void:
+	var b := field([], [foe("phantom", 20, 17.7)])
+	var c := b.creatures[0]
+	var ione := member(b, "Ione")
+	check(not b.senses.party_sees(c) and not b.senses.anyone_sees(c), "a phantom can't be seen")
+	check(not b.assess_attack(ione, c).ok, "or attacked")
+	check(b.assess_area(member(b, "Sio"), "frag", Vector2(20, 14)).creatures.size() == 1, "but a blast still catches it")
+	b.use_while_exploring(member(b, "Wren"), {type = "power", id = "scan"})
+	check(b.senses.party_sees(c) and b.assess_attack(ione, c).ok, "a scan reveals it")
+	b.party.pass_time(41)
+	check(b.senses.is_hidden(c), "until it wears off")
+
+
+func test_shriek() -> void:
+	var b := field([{rect = [0, 14, 40, 1], height = 4}], [foe("howler", 20, 12, 0), foe("rusher", 5, 5, 0)])
+	b.party.pos.y = 16
+	b.steer(Vector2(1, 0), 0, false, 0.05)
+	b.tick(0.05)
+	check(b.party.deafened > 0, "a howler hears walking through a wall and shrieks")
+	check(b.creatures[1].state == Creature.State.AWARE, "which wakes its group")
+	check(b.senses.is_silent(b.creatures[1]), "and hides their footsteps")
+
+
+func test_fast_line_checks_match_slow_ones() -> void:
+	var t := Battle.new(GameData.new(), 1).terrain
+	var random := RandomNumberGenerator.new()
+	random.seed = 5
+	var wrong := 0
+	for i in 20000:
+		var from := Vector3(random.randf_range(0.1, 83.9), 1.5, random.randf_range(0.1, 44.9))
+		var to := from + Vector3(random.randf_range(-25, 25), random.randf_range(-1.2, 0.2), random.randf_range(-25, 25))
+		var slow := not t.boxes.any(func(b: AABB) -> bool: return b.intersects_segment(from, to) != null)
+		if slow != t.line_clear(from, to):
+			wrong += 1
+	check(wrong == 0, "%d of 20000 lines differ" % wrong)
+
+
+## Every room must be playable: nobody starts in a wall, groups don't notice
+## someone walking the hall, and each can be reached.
+func test_rooms() -> void:
+	var b := Battle.new(GameData.new(), 1)
+	check(b.rooms.size() == 10, "ten rooms")
+	for c in b.creatures:
+		check(not b.terrain.hits_circle(c.pos, c.radius), "%s in %s starts clear of walls" % [c.name, c.group])
+	for room in b.rooms:
+		var middle: Vector2 = room.area.get_center()
+		var door := Vector2(middle.x, 19.5 if middle.y < 22 else 25.5)
+		var foes := b.creatures.filter(func(c: Creature) -> bool: return c.group == room.name)
+		for c: Creature in foes:
+			var path := b.terrain.find_path(door, c.pos, 0.9 if c.kind == "apex" else 0.5)
+			check(not path.is_empty() and path[-1].distance_to(c.pos) < 0.1, "%s in %s can reach the hall" % [c.name, c.group])
+	b.party.pos = Vector2(1.5, 22.5)
+	for i in 2000:
+		if b.party.pos.x < 82:
+			b.steer(Vector2(0, 1), 0, false, 0.05)
+			b.tick(0.05)
+	check(b.mode == Battle.Mode.EXPLORE and not b._any_hunting(), "walking down the hall wakes nobody")
 
 
 func test_real_time_hunters_give_up() -> void:
@@ -281,15 +403,15 @@ func test_walls_muffle_sound() -> void:
 	# Facing away, so only hearing counts. Running carries 11 m in the open.
 	var b := field([], [foe("rusher", 20, 12, 0)])
 	var c := b.creatures[0]
-	b._noise = b.rules.noise.run
-	check(b.senses_party(c), "running is heard 8 m away in the open")
-	b.terrain.boxes.append(AABB(Vector3(10, 0, 14), Vector3(20, 1.1, 1)))
-	check(b.senses_party(c), "a low wall doesn't muffle it")
-	b.terrain.boxes.append(AABB(Vector3(10, 0, 14), Vector3(20, 4, 1)))
-	check(not b.senses_party(c), "a tall wall does")
+	b.party.noise = b.rules.noise.run
+	check(b.senses.creature_senses_party(c), "running is heard 8 m away in the open")
+	b.terrain.add_box(AABB(Vector3(10, 0, 14), Vector3(20, 1.1, 1)))
+	check(b.senses.creature_senses_party(c), "a low wall doesn't muffle it")
+	b.terrain.add_box(AABB(Vector3(10, 0, 14), Vector3(20, 4, 1)))
+	check(not b.senses.creature_senses_party(c), "a tall wall does")
 	c.pos.y = 13.4
 	b.party.pos.y = 16.5
-	check(b.senses_party(c), "close by, it is heard through the wall")
+	check(b.senses.creature_senses_party(c), "close by, it is heard through the wall")
 
 
 func test_player_can_always_look_back() -> void:
@@ -299,11 +421,11 @@ func test_player_can_always_look_back() -> void:
 	var seen := 0
 	var unfair := 0
 	for i in 20000:
-		c.pos = Vector2(b.rng.randf_range(1, 59), b.rng.randf_range(1, 43))
+		c.pos = Vector2(b.rng.randf_range(1, 83), b.rng.randf_range(1, 44))
 		b.party.pos = c.pos + Vector2.from_angle(b.rng.randf() * TAU) * b.rng.randf_range(2, 17)
 		if b.terrain.hits_circle(c.pos, c.radius) or b.terrain.hits_circle(b.party.pos, 0.4):
 			continue
-		if b._sees(c):
+		if b.senses.creature_sees_party(c):
 			seen += 1
 			var view := Vector3(b.party.pos.x, 1.75, b.party.pos.y)
 			if b.terrain.visible_points(view, c.pos, c.height) == 0:
@@ -324,7 +446,12 @@ func test_apex_never_gives_up() -> void:
 func test_bodies_never_overlap() -> void:
 	for battle_seed: int in [1, 2, 3, 4, 5, 6]:
 		var b := Battle.new(GameData.new(), battle_seed)
-		b.party.pos = Vector2(33, 36)
+		var place: int = [0, 1, 2, 3, 6, 9][battle_seed - 1]
+		var room: Dictionary = b.rooms[place]
+		b.party.pos = Vector2(room.area.get_center().x, 16.0 if place < 5 else 29.0)
+		for c in b.creatures:
+			if c.group == room.name:
+				b._make_aware(c)
 		b.rolling = battle_seed % 2 == 0
 		var worst := 0.0
 		var in_wall := false
@@ -355,9 +482,10 @@ func test_luring_bunches_the_pack() -> void:
 	var best := 0
 	for battle_seed in range(1, 6):
 		var b := Battle.new(GameData.new(), battle_seed)
-		b.party.pos = Vector2(13, 36)
+		# In the hall, beside the door of the luring room.
+		b.party.pos = Vector2(46, 22.5)
 		for c in b.creatures:
-			if c.group == "pack":
+			if c.group == "Luring":
 				b._make_aware(c)
 		for i in 600:
 			if b.mode == Battle.Mode.EXPLORE:
