@@ -19,6 +19,8 @@ var _hint := Label.new()
 var _room := Label.new()
 var _effects := Label.new()
 var _restart := Button.new()
+var _characters := Button.new()
+var _new_party := Button.new()
 var _main := Button.new()
 var _rolling := CheckButton.new()
 var _speed := Button.new()
@@ -26,7 +28,7 @@ var _view := Button.new()
 var _friendly := CheckButton.new()
 var _log := RichTextLabel.new()
 var _order_list := RichTextLabel.new()
-var _orders := HBoxContainer.new()
+var _orders := HFlowContainer.new()
 var _who := Label.new()
 var _zones := HBoxContainer.new()
 var _move_panel: PanelContainer
@@ -70,8 +72,15 @@ func setup(p_arena: Node3D) -> void:
 		arena.battle.rules.friendly_fire = 0.8 if on else 0.0)
 	top_box.add_child(_friendly)
 	_restart.text = "Reset all rooms"
-	_restart.pressed.connect(arena.restart)
-	top_box.add_child(_restart)
+	_restart.pressed.connect(func() -> void: arena.restart())
+	var party_row := HBoxContainer.new()
+	top_box.add_child(party_row)
+	_characters.pressed.connect(arena.show_characters)
+	party_row.add_child(_characters)
+	_new_party.text = "New party"
+	_new_party.pressed.connect(arena.make_new_party)
+	party_row.add_child(_new_party)
+	party_row.add_child(_restart)
 	_effects.add_theme_color_override("font_color", Color("ffd23f"))
 	top_box.add_child(_effects)
 	_room.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -115,12 +124,12 @@ func setup(p_arena: Node3D) -> void:
 	move_row.add_child(_move_label)
 
 	var order_panel := PanelContainer.new()
-	order_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	bottom.add_child(order_panel)
 	var order_row := HBoxContainer.new()
 	order_panel.add_child(order_row)
 	_who.custom_minimum_size.x = 60
 	order_row.add_child(_who)
+	_orders.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	order_row.add_child(_orders)
 	order_row.add_child(VSeparator.new())
 	order_row.add_child(_zones)
@@ -130,7 +139,7 @@ func setup(p_arena: Node3D) -> void:
 	bottom.add_child(cards)
 
 	# Nothing takes keyboard focus, so Space always means the main action.
-	for control: Control in [_main, _rolling, _speed, _view, _friendly, _restart]:
+	for control: Control in [_main, _rolling, _speed, _view, _friendly, _restart, _characters, _new_party]:
 		control.focus_mode = Control.FOCUS_NONE
 
 	_tip.add_theme_constant_override("outline_size", 8)
@@ -197,6 +206,10 @@ func refresh() -> void:
 				_main.text = "Interrupt (Space)"
 				_main.disabled = not battle.can_interrupt()
 		_: _main.text = "Restart the arena (Space)"
+	var points := battle.party.members.any(func(m: Member) -> bool:
+		return m.character.attribute_points + m.character.skill_points > 0)
+	_characters.text = "Spend points (K)" if points else "Characters (K)"
+	_characters.disabled = battle.mode != Battle.Mode.EXPLORE
 	_rolling.set_pressed_no_signal(battle.rolling)
 	_friendly.set_pressed_no_signal(battle.rules.friendly_fire > 0)
 	_speed.text = "Speed x%d (T)" % arena.SPEEDS[arena.speed_index]
@@ -248,24 +261,27 @@ func _describe_turns(battle: Battle) -> String:
 func _refresh_orders(battle: Battle) -> void:
 	var m: Member = arena.selected
 	var live: bool = arena.can_command()
-	var key := "%s %s %s %s %s %d" % [m.name, live, m.zone, arena.aiming, battle.mode, int(m.energy)]
+	var key := "%s %s %s %s %s %d %s %s" % [m.name, live, m.zone, arena.aiming, battle.mode, int(m.energy),
+			arena.widening, m.powers]
 	if key == _shown_for:
 		return
 	_shown_for = key
 	_who.text = m.name
-	for box: HBoxContainer in [_orders, _zones]:
+	for box: Container in [_orders, _zones]:
 		for child in box.get_children():
 			child.queue_free()
 	_add_order("Attack best target (F)", live, func() -> void: arena.give_order({type = "attack", target = null}))
 	_add_order("Defend (G)", live, func() -> void: arena.give_order({type = "defend"}))
 	for i in m.powers.size():
 		var id: String = m.powers[i]
-		var power: Dictionary = battle.data.powers[id]
-		var can_explore: bool = battle.mode == Battle.Mode.EXPLORE and power.shape in ["heal", "reveal"]
-		var text := "%s, %d energy%s" % [power.name, power.cost, " (C)" if i == 0 else ""]
+		var power := battle.power_for(m, id, arena.widening)
+		var can_explore: bool = battle.mode == Battle.Mode.EXPLORE and arena.works_exploring(id)
+		var shortcut := " (C)" if i == 0 else " (V)" if id == "widen" else ""
+		var text := "%s %s%d%s" % [power.name, "+" if id == "widen" else "", power.cost, shortcut]
 		var button := _add_order(text, (live or can_explore) and m.energy >= power.cost, func() -> void: arena.choose_power(id))
 		button.toggle_mode = true
-		button.set_pressed_no_signal(arena.aiming == id)
+		button.set_pressed_no_signal(arena.aiming == id or (id == "widen" and arena.widening))
+		button.tooltip_text = "%s\nCosts %d energy." % [power.text, power.cost]
 	var caption := Label.new()
 	caption.text = "Zone:"
 	_zones.add_child(caption)
@@ -287,7 +303,9 @@ func _refresh_tip(battle: Battle) -> void:
 	if not arena.can_command() and arena.aiming == "":
 		return
 	var m: Member = arena.selected
-	if arena.aiming != "":
+	if arena.aims_at_enemy():
+		_tip.text = _describe_target(battle, m)
+	elif arena.aiming != "":
 		if battle.data.powers[arena.aiming].shape == "heal":
 			_tip.text = "Click a party card to heal"
 		else:
@@ -295,7 +313,9 @@ func _refresh_tip(battle: Battle) -> void:
 			if area.is_empty():
 				return
 			_tip.text = area.reason
-			if area.ok:
+			if area.ok and area.power.shape == "decoy":
+				_tip.text = "Make a noise here"
+			elif area.ok:
 				_tip.text = "Hits %d" % area.creatures.filter(
 						func(h: Dictionary) -> bool: return arena.is_aimed_at(h.target)).size()
 				if not area.members.is_empty() and battle.rules.friendly_fire > 0:
@@ -312,6 +332,20 @@ func _refresh_tip(battle: Battle) -> void:
 	if arena.aims_with_camera():
 		_tip.text += "\nMouse to turn, click to choose, right click to cancel"
 		_tip.position = get_viewport().get_visible_rect().size * 0.5 + Vector2(24, 24)
+
+
+func _describe_target(battle: Battle, m: Member) -> String:
+	var power: Dictionary = battle.data.powers[arena.aiming]
+	if arena.hovered == null:
+		return "%s: click an enemy" % power.name
+	var odds := battle.assess_attack(m, arena.hovered, power)
+	var text := "%s: %s\n" % [power.name, arena.hovered.name]
+	if power.shape == "shove":
+		return text + ("Too heavy" if arena.hovered.heavy else "Always works" if odds.ok else odds.reason)
+	text += "%d%% to hit" % odds.chance if odds.ok else odds.reason
+	if odds.ok and power.has("behind_damage"):
+		text += "\nDouble damage from behind" if odds.behind else "\nNot behind it yet"
+	return text
 
 
 func _panel(root: Control, preset: Control.LayoutPreset, offset: Vector2) -> PanelContainer:

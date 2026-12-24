@@ -38,6 +38,23 @@ func living_in_zone(zone: String) -> Array[Member]:
 	return in_zone(zone).filter(func(m: Member) -> bool: return m.is_up())
 
 
+## The trait with this effect of the first standing member who has it, or an
+## empty dictionary.
+func trait_with(effect: String) -> Dictionary:
+	for m in living():
+		var found := m.trait_with(effect)
+		if not found.is_empty():
+			return found
+	return {}
+
+
+## Zones next to each other. The center touches all of them.
+static func are_neighbours(a: String, b: String) -> bool:
+	if a == b or a == "center" or b == "center":
+		return true
+	return (a in ["front", "rear"]) != (b in ["front", "rear"])
+
+
 func zone_pos(zone: String) -> Vector2:
 	return terrain.stop_at_walls(pos, _open_zone_pos(zone), 0.25)
 

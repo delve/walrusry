@@ -1,0 +1,44 @@
+{
+  "mixed": {
+    "name": "The mixed party",
+    "text": "A bit of everything, with no Vesh, so quiet creatures can still ambush you.",
+    "members": [
+      {"name": "Brask", "origin": "korr", "class": "bulwark", "zone": "front", "weapon": "baton", "attributes": {"might": 5, "toughness": 7, "agility": 5, "aim": 6, "focus": 6}, "skills": {"close": 10, "guard": 10}},
+      {"name": "Ione", "origin": "human", "class": "skirmisher", "zone": "front", "weapon": "blade", "attributes": {"might": 5, "toughness": 5, "agility": 9, "aim": 7, "focus": 3}, "skills": {"close": 10, "evasion": 10}},
+      {"name": "Dov", "origin": "human", "class": "bulwark", "zone": "front", "weapon": "baton", "attributes": {"might": 5, "toughness": 7, "agility": 5, "aim": 6, "focus": 6}, "skills": {"force": 15, "guard": 5}},
+      {"name": "Kesh", "origin": "human", "class": "skirmisher", "zone": "left", "weapon": "glaive", "attributes": {"might": 6, "toughness": 5, "agility": 8, "aim": 6, "focus": 4}, "skills": {"reach": 15, "evasion": 5}},
+      {"name": "Marl", "origin": "korr", "class": "bulwark", "zone": "right", "weapon": "glaive", "attributes": {"might": 5, "toughness": 5, "agility": 7, "aim": 7, "focus": 5}, "skills": {"reach": 10, "guard": 10}},
+      {"name": "Sio", "origin": "human", "class": "channeler", "zone": "center", "weapon": "pistol", "attributes": {"might": 3, "toughness": 5, "agility": 7, "aim": 5, "focus": 9}, "skills": {"force": 15, "thrown": 5}},
+      {"name": "Tam", "origin": "human", "class": "channeler", "zone": "center", "weapon": "pistol", "attributes": {"might": 3, "toughness": 6, "agility": 5, "aim": 6, "focus": 9}, "skills": {"mending": 20}},
+      {"name": "Wren", "origin": "human", "class": "marksman", "zone": "rear", "weapon": "rifle", "attributes": {"might": 4, "toughness": 5, "agility": 8, "aim": 8, "focus": 4}, "skills": {"long": 15, "senses": 5}}
+    ]
+  },
+  "wall": {
+    "name": "The wall",
+    "text": "Hold a corner, let the enemy bunch up, and blast it.",
+    "members": [
+      {"name": "Hale", "origin": "korr", "class": "bulwark", "zone": "front", "weapon": "baton", "attributes": {"might": 5, "toughness": 7, "agility": 5, "aim": 6, "focus": 6}, "skills": {"close": 10, "guard": 10}},
+      {"name": "Osk", "origin": "korr", "class": "bulwark", "zone": "front", "weapon": "baton", "attributes": {"might": 6, "toughness": 6, "agility": 6, "aim": 6, "focus": 5}, "skills": {"close": 10, "guard": 10}},
+      {"name": "Rue", "origin": "human", "class": "bulwark", "zone": "front", "weapon": "glaive", "attributes": {"might": 5, "toughness": 8, "agility": 5, "aim": 6, "focus": 5}, "skills": {"reach": 5, "guard": 15}},
+      {"name": "Pell", "origin": "human", "class": "marksman", "zone": "rear", "weapon": "rifle", "attributes": {"might": 3, "toughness": 5, "agility": 6, "aim": 9, "focus": 6}, "skills": {"long": 15, "evasion": 5}},
+      {"name": "Juno", "origin": "human", "class": "marksman", "zone": "rear", "weapon": "rifle", "attributes": {"might": 3, "toughness": 6, "agility": 6, "aim": 8, "focus": 6}, "skills": {"long": 15, "senses": 5}},
+      {"name": "Sarn", "origin": "human", "class": "channeler", "zone": "center", "weapon": "pistol", "attributes": {"might": 3, "toughness": 5, "agility": 6, "aim": 5, "focus": 10}, "skills": {"force": 20}},
+      {"name": "Mio", "origin": "human", "class": "channeler", "zone": "center", "weapon": "pistol", "attributes": {"might": 3, "toughness": 5, "agility": 7, "aim": 5, "focus": 9}, "skills": {"force": 15, "thrown": 5}},
+      {"name": "Teth", "origin": "human", "class": "channeler", "zone": "center", "weapon": "pistol", "attributes": {"might": 3, "toughness": 6, "agility": 5, "aim": 5, "focus": 10}, "skills": {"mending": 15, "force": 5}}
+    ]
+  },
+  "hunters": {
+    "name": "The hunters",
+    "text": "Keep moving, pin some of them, and take the rest from behind.",
+    "members": [
+      {"name": "Vex", "origin": "vesh", "class": "skirmisher", "zone": "front", "weapon": "blade", "attributes": {"might": 6, "toughness": 7, "agility": 7, "aim": 5, "focus": 4}, "skills": {"close": 15, "evasion": 5}},
+      {"name": "Lark", "origin": "human", "class": "skirmisher", "zone": "front", "weapon": "blade", "attributes": {"might": 7, "toughness": 6, "agility": 7, "aim": 6, "focus": 3}, "skills": {"close": 15, "evasion": 5}},
+      {"name": "Quill", "origin": "vesh", "class": "skirmisher", "zone": "left", "weapon": "glaive", "attributes": {"might": 6, "toughness": 7, "agility": 6, "aim": 6, "focus": 4}, "skills": {"reach": 15, "evasion": 5}},
+      {"name": "Nima", "origin": "human", "class": "skirmisher", "zone": "right", "weapon": "glaive", "attributes": {"might": 6, "toughness": 6, "agility": 8, "aim": 6, "focus": 3}, "skills": {"reach": 15, "evasion": 5}},
+      {"name": "Ash", "origin": "human", "class": "marksman", "zone": "center", "weapon": "rifle", "attributes": {"might": 3, "toughness": 5, "agility": 7, "aim": 8, "focus": 6}, "skills": {"long": 15, "evasion": 5}},
+      {"name": "Fen", "origin": "vesh", "class": "marksman", "zone": "center", "weapon": "rifle", "attributes": {"might": 3, "toughness": 7, "agility": 5, "aim": 7, "focus": 7}, "skills": {"long": 15, "evasion": 5}},
+      {"name": "Rook", "origin": "human", "class": "marksman", "zone": "rear", "weapon": "rifle", "attributes": {"might": 3, "toughness": 5, "agility": 7, "aim": 8, "focus": 6}, "skills": {"long": 15, "senses": 5}},
+      {"name": "Dell", "origin": "human", "class": "channeler", "zone": "center", "weapon": "pistol", "attributes": {"might": 3, "toughness": 6, "agility": 6, "aim": 5, "focus": 9}, "skills": {"mending": 20}}
+    ]
+  }
+}

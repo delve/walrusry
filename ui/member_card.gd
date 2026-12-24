@@ -8,6 +8,7 @@ var _name := Label.new()
 var _health := ProgressBar.new()
 var _energy := ProgressBar.new()
 var _order := Label.new()
+var _class := Label.new()
 
 
 func setup(m: Member, p_arena: Node3D) -> void:
@@ -18,6 +19,9 @@ func setup(m: Member, p_arena: Node3D) -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(box)
 	box.add_child(_name)
+	_class.add_theme_font_size_override("font_size", 12)
+	_class.clip_text = true
+	box.add_child(_class)
 	for bar: ProgressBar in [_health, _energy]:
 		bar.show_percentage = false
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -37,6 +41,10 @@ func refresh() -> void:
 	_name.add_theme_color_override("font_color",
 			Color("ff6b5e") if arena.is_aimed_at(member)
 			else Color("ffd23f") if member == arena.selected else Color.WHITE)
+	var c := member.character
+	var points := c.attribute_points + c.skill_points
+	_class.text = "%s %d%s" % [battle.data.classes[c.job].name, c.level, "  +%d points" % points if points > 0 else ""]
+	_class.add_theme_color_override("font_color", Color("ffd23f") if points > 0 else Color("b8c4c8"))
 	_health.max_value = member.max_hp
 	_health.value = member.hp
 	_energy.max_value = maxf(1.0, member.max_energy)
@@ -60,7 +68,7 @@ func _describe(battle: Battle) -> String:
 	if battle.ambushed:
 		return "Ambushed"
 	if member.gone:
-		return "Defending" if member.defending else "Done"
+		return "Watching" if member.watching else "Defending" if member.defending else "Done"
 	match member.order.type:
 		"defend": return "Defend"
 		"zone": return "To %s" % member.order.zone

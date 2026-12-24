@@ -1,0 +1,17 @@
+{
+  "human": {
+    "name": "Human",
+    "attributes": {},
+    "trait": { "effect": "adaptable", "name": "Adaptable", "cap": 75, "text": "Can raise skills outside its class to 75 instead of 50." }
+  },
+  "korr": {
+    "name": "Korr",
+    "attributes": { "might": 2, "toughness": 2, "agility": -2, "focus": -1 },
+    "trait": { "effect": "living_cover", "name": "Living cover", "penalty": 20, "text": "Ranged attacks that cross its zone to reach someone behind it get -20 to hit." }
+  },
+  "vesh": {
+    "name": "Vesh",
+    "attributes": { "agility": 2, "aim": 1, "toughness": -2, "might": -1 },
+    "trait": { "effect": "keen_ears", "name": "Keen ears", "distance": 8.0, "text": "While it stands, the party hears quiet creatures within 8 m, so they can't ambush it. Deafness cancels this." }
+  }
+}

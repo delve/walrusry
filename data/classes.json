@@ -1,0 +1,42 @@
+{
+  "bulwark": {
+    "name": "Bulwark",
+    "text": "Holds a zone",
+    "health": 30,
+    "armour": 3,
+    "skills": ["close", "reach", "guard"],
+    "trait": { "effect": "shelter", "name": "Shelter", "text": "While defending, takes the first hit each round meant for someone in its own or a neighbouring zone." },
+    "techniques": [{ "id": "challenge", "level": 2 }, { "id": "shove", "level": 4 }],
+    "growth": { "attributes": ["toughness", "aim", "might"], "skills": ["guard"] }
+  },
+  "skirmisher": {
+    "name": "Skirmisher",
+    "text": "Fights on the move",
+    "health": 24,
+    "armour": 2,
+    "skills": ["close", "reach", "thrown", "evasion"],
+    "trait": { "effect": "light_feet", "name": "Light feet", "distance": 12.0, "text": "Keeps its turn when the party moves up to 12 m, and changes zone without using its turn." },
+    "techniques": [{ "id": "lunge", "level": 2 }, { "id": "opportunist", "level": 4 }],
+    "growth": { "attributes": ["agility", "might", "toughness"], "skills": ["evasion"] }
+  },
+  "marksman": {
+    "name": "Marksman",
+    "text": "Controls sight lines",
+    "health": 18,
+    "armour": 1,
+    "skills": ["long", "thrown", "evasion", "senses"],
+    "trait": { "effect": "steady", "name": "Steady", "text": "If the party hasn't moved this round, ignores one step of cover." },
+    "techniques": [{ "id": "overwatch", "level": 2 }, { "id": "pin", "level": 4 }],
+    "growth": { "attributes": ["aim", "focus", "toughness"], "skills": ["evasion"] }
+  },
+  "channeler": {
+    "name": "Channeler",
+    "text": "Uses area powers",
+    "health": 14,
+    "armour": 1,
+    "skills": ["force", "mending", "senses", "thrown"],
+    "trait": { "effect": "shaping", "name": "Shaping", "text": "Its blasts spare one zone of the party: the one where they would hit the most characters." },
+    "techniques": [{ "id": "decoy", "level": 2 }, { "id": "widen", "level": 4 }],
+    "growth": { "attributes": ["focus", "toughness", "agility"], "skills": ["force", "mending"] }
+  }
+}

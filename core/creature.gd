@@ -23,6 +23,10 @@ var invisible: bool
 ## Multiplies how far away it hears the party.
 var hearing: float
 var ability: Dictionary
+## Experience for everyone in the party when it goes down.
+var xp: int
+## Can't be shoved.
+var heavy: bool
 var ability_wait := 0
 var state := State.IDLE
 var home: Vector2
@@ -47,6 +51,9 @@ var moving := false
 var seen_ago := Senses.NEVER
 var heard_ago := Senses.NEVER
 var path: Array[Vector2] = []
+## Set by the party's techniques, for its next turn only.
+var taunted_by: Member
+var slowed := 1.0
 
 
 func _init(p_kind: String, placement: Dictionary, p_group: String, data: GameData) -> void:
@@ -66,6 +73,8 @@ func _init(p_kind: String, placement: Dictionary, p_group: String, data: GameDat
 	quiet = stats.get("quiet", false)
 	invisible = stats.get("invisible", false)
 	hearing = stats.get("hearing", 1.0)
+	xp = stats.xp
+	heavy = stats.get("heavy", false)
 	ability = stats.get("ability", {})
 	pos = Vector2(placement.pos[0], placement.pos[1])
 	facing = deg_to_rad(placement.facing_degrees)

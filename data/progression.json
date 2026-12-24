@@ -1,0 +1,30 @@
+{
+  "attributes": {
+    "might": { "name": "Might", "text": "Damage with close and reach weapons" },
+    "toughness": { "name": "Toughness", "text": "Health" },
+    "agility": { "name": "Agility", "text": "Speed and defence" },
+    "aim": { "name": "Aim", "text": "Accuracy with every weapon" },
+    "focus": { "name": "Focus", "text": "Energy" }
+  },
+  "attribute_base": 5,
+  "attribute_points": 4,
+  "attribute_lowest": 3,
+  "attribute_highest": 10,
+  "skill_points": 20,
+  "class_skill_start": 30,
+  "class_skill_cap": 100,
+  "other_skill_start": 5,
+  "other_skill_cap": 50,
+  "skill_gains_per_fight": 2,
+  "level_xp": [0, 60, 140, 250, 380],
+  "level_health": 4,
+  "level_attribute_points": 1,
+  "level_skill_points": 10,
+  "health_per_toughness": 4,
+  "energy_per_focus": 2,
+  "speed_base": 5,
+  "might_per_damage": 2,
+  "accuracy_per_skill": 0.5,
+  "defence_per_skill": 0.25,
+  "power_per_skill": 0.005
+}

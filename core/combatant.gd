@@ -9,6 +9,7 @@ var speed: float
 var accuracy: float
 var defence: float
 var armour: float
+var damage_bonus := 0
 var weapon: Dictionary
 var weapon_range: float
 var initiative := 0.0
@@ -25,6 +26,10 @@ func load_stats(stats: Dictionary, data: GameData) -> void:
 	armour = stats.armour
 	weapon = data.weapons[stats.weapon]
 	weapon_range = data.ranges[weapon.range]
+
+
+func defence_against(_attacker: Combatant) -> float:
+	return defence
 
 
 func is_up() -> bool:

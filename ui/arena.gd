@@ -12,6 +12,8 @@ var battle: Battle
 var selected: Member
 ## Power being aimed, or "" while picking an attack target.
 var aiming := ""
+## Channelers: widen the next area power.
+var widening := false
 var overhead := false
 var speed_index := 0
 var hovered: Creature
@@ -28,6 +30,7 @@ var _was_overhead := false
 ## Creatures in view this frame.
 var _visible_now: Dictionary = {}
 var _hud: Hud
+var _screen: CharacterScreen
 var _bodies := Node3D.new()
 var _creature_nodes: Dictionary = {}
 var _member_nodes: Dictionary = {}
@@ -48,17 +51,58 @@ func _ready() -> void:
 	_hud = Hud.new()
 	add_child(_hud)
 	_hud.setup(self)
+	_screen = CharacterScreen.new()
+	add_child(_screen)
+	_screen.setup(GameData.new())
+	_screen.visible = false
+	_screen.finished.connect(_on_screen_finished)
 	restart()
+	make_new_party()
 
 
-func restart() -> void:
+## Back to character creation. The rooms reset once the new party starts.
+func make_new_party() -> void:
+	aiming = ""
+	_screen.open_new()
+
+
+func show_characters() -> void:
+	if battle.mode == Battle.Mode.EXPLORE and not _screen.visible:
+		aiming = ""
+		for m in battle.party.members:
+			m.character.zone = m.zone
+		_screen.open_party(_characters(), battle.party.members.find(selected))
+
+
+func _on_screen_finished() -> void:
+	if _screen.creating:
+		restart(_screen.characters)
+	else:
+		for m in battle.party.members:
+			m.refresh()
+
+
+func _characters() -> Array[Character]:
+	var characters: Array[Character] = []
+	for m in battle.party.members:
+		characters.append(m.character)
+	return characters
+
+
+## Resets every room. The same characters go on, with all they have learned,
+## unless others are given.
+func restart(characters: Array[Character] = []) -> void:
+	if characters.is_empty() and battle != null:
+		for m in battle.party.members:
+			m.character.zone = m.zone
+		characters = _characters()
 	for child in _bodies.get_children():
 		child.queue_free()
 	_creature_nodes.clear()
 	_member_nodes.clear()
 	var had := battle != null
 	var friendly_fire: float = battle.rules.friendly_fire if had else 0.8
-	battle = Battle.new(GameData.new())
+	battle = Battle.new(GameData.new(), 0, characters)
 	battle.rules.friendly_fire = friendly_fire
 	battle.logged.connect(_hud.add_line)
 	battle.effect.connect(_on_effect)
@@ -74,6 +118,8 @@ func restart() -> void:
 
 
 func _process(delta: float) -> void:
+	if _screen.visible:
+		return
 	_steer(delta)
 	var was := battle.mode
 	# Small steps keep movement the same at every playback speed.
@@ -132,7 +178,7 @@ func aims_with_camera() -> bool:
 ## While aiming with the camera the mouse turns it freely. This runs before the
 ## HUD sees the event, because the hidden pointer may rest on a button.
 func _input(event: InputEvent) -> void:
-	if not aims_with_camera():
+	if _screen.visible or not aims_with_camera():
 		return
 	if event is InputEventMouseMotion:
 		_look = wrapf(_look + event.relative.x * 0.004, -PI, PI)
@@ -151,6 +197,8 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _screen.visible:
+		return
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 		_turn_by(event.relative.x * 0.005)
 	elif event is InputEventMouseButton and event.pressed:
@@ -185,6 +233,8 @@ func _key(key: Key) -> void:
 		KEY_F: give_order({type = "attack", target = null})
 		KEY_G: give_order({type = "defend"})
 		KEY_C: use_first_power()
+		KEY_K: show_characters()
+		KEY_V: toggle_wide()
 		KEY_BRACKETLEFT: battle.set_movers(battle.movers - 1)
 		KEY_BRACKETRIGHT: battle.set_movers(battle.movers + 1)
 		KEY_ESCAPE: aiming = ""
@@ -216,6 +266,7 @@ func press_main() -> void:
 func select(m: Member) -> void:
 	selected = m
 	aiming = ""
+	widening = false
 
 
 func select_next(from_start := false) -> void:
@@ -237,6 +288,7 @@ func give_order(order: Dictionary) -> void:
 	if can_command():
 		battle.set_order(selected, order)
 		aiming = ""
+		widening = false
 		select_next()
 
 
@@ -245,15 +297,41 @@ func use_first_power() -> void:
 		choose_power(selected.powers[0])
 
 
+func toggle_wide() -> void:
+	if "widen" in selected.powers:
+		widening = not widening
+
+
+## The power being aimed, as the selected character would use it.
+func aimed_power() -> Dictionary:
+	return battle.power_for(selected, aiming, widening)
+
+
+## Whether the power being aimed needs one enemy to be picked.
+func aims_at_enemy() -> bool:
+	return aiming != "" and battle.data.powers[aiming].shape in ["strike", "shove"]
+
+
+## Powers that work in real time too, not just on the character's turn.
+func works_exploring(id: String) -> bool:
+	return battle.data.powers[id].shape in ["heal", "reveal", "decoy"]
+
+
 func choose_power(id: String) -> void:
-	var instant: bool = battle.data.powers[id].shape == "reveal"
-	if instant and battle.mode == Battle.Mode.EXPLORE:
+	if battle.data.powers[id].shape == "widen":
+		toggle_wide()
+		return
+	var instant: bool = battle.data.powers[id].shape in ["reveal", "taunt", "overwatch"]
+	var affordable := selected.energy >= float(battle.power_for(selected, id, widening).cost)
+	if instant and works_exploring(id) and battle.mode == Battle.Mode.EXPLORE:
 		battle.use_while_exploring(selected, {type = "power", id = id})
-	elif instant and selected.energy >= battle.data.powers[id].cost:
+	elif instant and affordable:
 		give_order({type = "power", id = id})
-	elif battle.mode == Battle.Mode.EXPLORE and battle.data.powers[id].shape == "heal":
+	elif instant:
+		return
+	elif battle.mode == Battle.Mode.EXPLORE and works_exploring(id):
 		aiming = "" if aiming == id else id
-	elif can_command() and selected.energy >= battle.data.powers[id].cost:
+	elif can_command() and affordable:
 		aiming = "" if aiming == id else id
 
 
@@ -280,14 +358,22 @@ func choose_zone(zone: String) -> void:
 
 
 func _click() -> void:
+	if aiming != "" and battle.mode == Battle.Mode.EXPLORE and battle.data.powers[aiming].shape == "decoy":
+		if battle.assess_area(selected, aiming, aim_point).ok:
+			battle.use_while_exploring(selected, {type = "power", id = aiming, at = aim_point})
+			aiming = ""
+		return
 	if not can_command():
 		return
 	if aiming == "":
 		if hovered != null:
 			give_order({type = "attack", target = hovered})
+	elif aims_at_enemy():
+		if hovered != null:
+			give_order({type = "power", id = aiming, target = hovered})
 	elif battle.data.powers[aiming].shape != "heal":
-		if battle.assess_area(selected, aiming, aim_point).ok:
-			give_order({type = "power", id = aiming, at = aim_point})
+		if battle.assess_area(selected, aiming, aim_point, widening).ok:
+			give_order({type = "power", id = aiming, at = aim_point, wide = widening})
 
 
 # --- Aiming ------------------------------------------------------------------
@@ -301,17 +387,17 @@ func _update_aim() -> void:
 	var mouse := get_viewport().get_mouse_position()
 	var from := _camera.project_ray_origin(mouse)
 	var dir := _camera.project_ray_normal(mouse)
-	var showing: bool = aiming != "" and battle.data.powers[aiming].shape != "heal"
+	var showing: bool = aiming != "" and battle.data.powers[aiming].shape in ["blast", "cone", "line", "decoy"]
 	hovered = null if showing else _creature_under(from, dir)
 	if with_camera:
 		var heading := Angles.to_dir(battle.party.facing + _look)
 		aim_point = battle.party.pos + heading * battle.data.powers[aiming].range
 	else:
 		aim_point = _ground_under(from, dir)
-	aimed_area = battle.assess_area(selected, aiming, aim_point) if showing else {}
+	aimed_area = battle.assess_area(selected, aiming, aim_point, widening) if showing else {}
 	_area_mesh.visible = showing
 	if showing:
-		_draw_area(battle.data.powers[aiming])
+		_draw_area(aimed_area.power)
 	_highlight_targets()
 	var target := hovered
 	if showing:
@@ -386,9 +472,9 @@ func _draw_area(power: Dictionary) -> void:
 	var points := PackedVector2Array()
 	var aim := (aim_point - from).normalized()
 	match power.shape:
-		"blast":
+		"blast", "decoy":
 			for i in 33:
-				points.append(aim_point + Vector2.from_angle(TAU * i / 32) * power.radius)
+				points.append(aim_point + Vector2.from_angle(TAU * i / 32) * power.get("radius", 0.6))
 		"cone":
 			points.append(from)
 			for i in 17:
@@ -572,6 +658,10 @@ func _place_bodies(delta: float) -> void:
 				state = " !" if c.rounds_lost == 0 else " ?"
 			elif c.state == Creature.State.RETURNING:
 				state = " leaving"
+			if c.taunted_by != null:
+				state += " → " + c.taunted_by.name
+			if c.slowed < 1.0:
+				state += " pinned"
 			label.text = "%d%s" % [ceili(c.hp), state]
 			if c == hovered:
 				label.text = "%s %d/%d%s" % [c.name, ceili(c.hp), c.max_hp, state]
@@ -616,6 +706,10 @@ func _on_effect(kind: String, info: Dictionary) -> void:
 		"shot": _streak(info.from, info.to, 0.05, Color("fff3b0"))
 		"shriek": _ring(info.at, 18.0, Color("ffe066"))
 		"reveal": _ring(info.at, 14.0, Color("7fe0ff"))
+		"taunt": _ring(info.at, info.power.radius, Color("ff6b5e"))
+		"decoy": _ring(info.at, info.power.noise, Color("c9a0ff"))
+		"overwatch": _float_text("watching", info.at, Color("7fe0ff"))
+		"shove": _streak(info.from, info.to, 0.2, Color("e0a458"))
 		"blast":
 			var ball := SphereMesh.new()
 			ball.radius = info.power.radius

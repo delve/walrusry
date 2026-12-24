@@ -1,0 +1,11 @@
+{
+  "close": { "name": "Close weapons", "text": "Accuracy with batons and blades" },
+  "reach": { "name": "Reach weapons", "text": "Accuracy with glaives" },
+  "thrown": { "name": "Thrown weapons", "text": "Accuracy with pistols" },
+  "long": { "name": "Long weapons", "text": "Accuracy with rifles" },
+  "guard": { "name": "Guard", "text": "Defence against close and reach attacks. The better of Guard and Evasion counts." },
+  "evasion": { "name": "Evasion", "text": "Defence against every attack" },
+  "force": { "name": "Force", "text": "Stronger area powers, and more of them" },
+  "mending": { "name": "Mending", "text": "Healing" },
+  "senses": { "name": "Senses", "text": "Scan, and how long it lasts" }
+}

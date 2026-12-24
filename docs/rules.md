@@ -7,7 +7,8 @@ here in the same commit. Numbers are starting points for tuning. They live in
 **Contents:** [Time](#time) · [Moving](#moving) · [Formation](#formation-and-facing) ·
 [Range](#range) · [Attacks](#attacks) · [Cover](#cover) · [Powers](#powers) ·
 [Sight and sound](#sight-and-sound) · [Starting and ending combat](#starting-and-ending-combat) ·
-[Ambushes](#ambushes) · [Creatures](#creatures) · [Later](#set-aside-for-later)
+[Ambushes](#ambushes) · [Creatures](#creatures) ·
+[Characters](#characters) · [Later](#set-aside-for-later)
 
 ## Time
 
@@ -77,7 +78,8 @@ Creatures follow the same rules when they attack the party.
   between 5% and 95%.
 - Hitting a creature from behind gives +20 (`behind_bonus`). Attacking a
   defending target gives −20 (`defend_bonus`). Cover also lowers the chance.
-- Damage is the weapon's roll minus armour, and at least 1.
+- Damage is the weapon's roll plus any bonus from Might, minus armour, and at
+  least 1.
 - A character whose target is out of reach waits, and attacks if it comes within
   reach later in the round. Otherwise they defend.
 - A character at 0 health is down. Anyone down gets up with 1 health when combat
@@ -111,7 +113,8 @@ corner while the rest is safe.
 - **Friendly fire.** Your own blasts hurt the party at 80% strength
   (`friendly_fire`). Cones and lines never hurt the party.
   This is a game option and may become part of difficulty.
-- Healing and Scan also work while exploring.
+- Healing, Scan and Decoy also work while exploring.
+- Skills unlock powers and make them stronger. See [Characters](#characters).
 
 ## Sight and sound
 
@@ -180,7 +183,9 @@ Combat starts with an ambush when a hunter gets to the party undetected:
    (`discovery_distance`), for example around a corner. It doesn't count if you
    saw it in the last 2 seconds.
 
-A creature is silent if it is quiet, or if the party is deafened.
+A creature is silent if it is quiet, or if the party is deafened. With a Vesh
+standing, quiet creatures within 8 m aren't silent and can't ambush the party,
+unless it is deafened.
 
 In an ambush the fastest half of the hunting enemies (`ambush_share`), rounded
 up, each take a free turn before round 1. At least three do (`ambush_minimum`),
@@ -244,11 +249,100 @@ While the rules are being tested, each guard shows its distance from home and it
 limit over its head, such as "18/26 m". Set `show_leash` in `data/creatures.json`
 to show it for another kind that has a limit, or remove it to hide it.
 
+## Characters
+
+A character is an origin, a class, five attributes and nine skills. Origins,
+classes, skills, powers and ready-made parties are data files, and the numbers
+below are in `data/progression.json`. Data can rename, rebalance and recombine
+all of these. A new kind of trait or technique needs code.
+
+**Attributes** start at 5, with 4 points to spend and a range of 3 to 10. The
+origin's changes come on top, still up to 10. Each level raises that limit by 1.
+
+| Attribute | Sets |
+| --- | --- |
+| Might | Damage with close and reach weapons: +1 for every 2 points above 5 |
+| Toughness | Health: 4 per point, plus the class's own |
+| Agility | Speed: 5 + Agility. Also adds to defence. |
+| Aim | Accuracy: Aim + half the weapon skill |
+| Focus | Energy: 2 per point |
+
+**Skills.** Class skills start at 30 and go up to 100. Others start at 5 and stop
+at 50. There are 20 points to spend at the start.
+
+| Skill | Does |
+| --- | --- |
+| Close, Reach, Thrown and Long weapons | Accuracy with weapons of that range |
+| Guard | A quarter of it adds to defence, against close and reach attacks only |
+| Evasion | A quarter of it adds to defence, against every attack. The better of Guard and Evasion counts. |
+| Force | Unlocks Flame burst at 20, Frag charge at 30 and Arc lance at 45. +1% damage for every 2 points. |
+| Mending | Unlocks Patch up at 15. +1% healing for every 2 points. |
+| Senses | Unlocks Scan at 20. +1% duration for every 2 points. |
+
+Anyone who has the skill can use the power, whatever their class.
+
+**Origins**
+
+| Origin | Attributes | Trait |
+| --- | --- | --- |
+| Human | No change | Adaptable: skills outside the class go up to 75 |
+| Korr | +2 Might, +2 Toughness, −2 Agility, −1 Focus | Living cover: −20 on ranged attacks at anyone else, when a Korr stands in the zone nearest the shooter |
+| Vesh | +2 Agility, +1 Aim, −2 Toughness, −1 Might | Keen ears: the party hears quiet creatures within 8 m and they can't ambush it. Deafness cancels this. |
+
+**Classes**
+
+| Class | Health | Armour | Class skills | Trait |
+| --- | --- | --- | --- | --- |
+| Bulwark | 30 | 3 | Close, Reach, Guard | Shelter: while defending, takes the first hit each round meant for someone in its own or a neighbouring zone. Not from blasts. |
+| Skirmisher | 24 | 2 | Close, Reach, Thrown, Evasion | Light feet: keeps its turn when the party moves up to 12 m, and can attack after changing zone |
+| Marksman | 18 | 1 | Long, Thrown, Evasion, Senses | Steady: ignores one step of cover while the party hasn't moved this round |
+| Channeler | 14 | 1 | Force, Mending, Senses, Thrown | Shaping: its blasts spare one zone of the party, the one where they would hit the most characters |
+
+The center counts as a neighbour of every zone.
+
+**Techniques** cost energy, and each class learns one at level 2 and one at level 4.
+
+| Technique | Level | Energy | Does |
+| --- | --- | --- | --- |
+| Challenge (Bulwark) | 2 | 3 | Hunters within 8 m go for the Bulwark on their next turn if they can, walking round to its zone |
+| Shove (Bulwark) | 4 | 2 | Pushes an enemy within 3 m up to 4 m away. Always works, except on an Apex. |
+| Lunge (Skirmisher) | 2 | 2 | An attack that reaches 1.5 m farther, which is one zone |
+| Opportunist (Skirmisher) | 4 | 3 | Double damage from behind |
+| Overwatch (Marksman) | 2 | 2 | Until its next turn, shoots the first hunter that walks into its view, at +20 to hit. The hunter keeps coming if it survives. |
+| Pin (Marksman) | 4 | 2 | An attack. If it hits, the enemy's next move is half as long. |
+| Decoy (Channeler) | 2 | 3 | A noise that carries 14 m, less through walls. Creatures whose group doesn't sense the party go to look, idle ones too. Flankers and the Apex aren't fooled. |
+| Widen (Channeler) | 4 | +3 | A blast, cone or line covers half as much area again |
+
+If Lunge, Opportunist, Pin or Shove can't be used when the turn comes, the
+character attacks whoever it can instead and keeps the energy.
+
+**Experience**
+
+- A creature that goes down gives its `xp` to every character, including those
+  who are down.
+- Levels come when combat ends, at 60, 140, 250 and 380 experience
+  (`level_xp`). Five is the highest for now.
+- A level gives 4 health, 1 attribute point and 10 skill points, to spend while
+  exploring.
+- **Skills also grow by use**: 1 point each time, up to 2 points per skill per
+  fight (`skill_gains_per_fight`), and only against enemies that are hunting the
+  party. Guard or Evasion, whichever is higher, grows when the character is
+  attacked. A skill can't pass its limit this way.
+
+"Reset all rooms" keeps the characters and what they have learned.
+
+**Ready-made parties**
+
+| Party | Made of | Plays by |
+| --- | --- | --- |
+| The mixed party | 3 Bulwarks, 2 Skirmishers, 1 Marksman, 2 Channelers | A bit of everything. No Vesh, so quiet creatures can ambush it. |
+| The wall | 3 Bulwarks, 2 Marksmen, 3 Channelers | Holding a corner and blasting whatever bunches up |
+| The hunters | 4 Skirmishers, 3 Marksmen, 1 Channeler | Moving, pinning and attacking from behind |
+
 ## Set aside for later
 
-- Character abilities that prevent ambushes.
 - Ground that makes you louder or quieter, and other stealth rules. They belong
   in `core/senses.gd`.
 - Friendly fire as part of the difficulty setting.
 - Creatures that spread out to avoid area damage.
-- Races, classes and skills.
+- Changing class, equipment beyond a weapon, and saving.
