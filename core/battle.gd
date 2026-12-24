@@ -287,6 +287,9 @@ func assess_area(m: Member, id: String, at: Vector2) -> Dictionary:
 			var seen := terrain.visible_points(origin, c.pos, c.height)
 			if seen > 0:
 				result.creatures.append({target = c, visible = seen})
+	# Cones never touch the party.
+	if power.shape == "cone":
+		return result
 	for zone in Party.ZONES:
 		if zone == m.zone and power.shape != "blast":
 			continue
