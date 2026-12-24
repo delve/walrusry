@@ -21,6 +21,9 @@ var patrol: Array[Vector2] = []
 var patrol_index := 0
 var last_known: Vector2
 var rounds_lost := 0
+## Real-time hunting only: seconds to the next decision, and since losing track.
+var think_time := 0.0
+var lost_time := 0.0
 var path: Array[Vector2] = []
 
 

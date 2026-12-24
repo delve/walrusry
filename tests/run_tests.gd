@@ -205,8 +205,7 @@ func test_notice_and_give_up() -> void:
 	var c := b.creatures[0]
 	c.hp = 5
 	b._make_aware(c)
-	b.tick(0.05)
-	check(b.mode == Battle.Mode.ORDERS, "a hunting creature starts combat")
+	b.start_combat()
 	b.creatures[0].pos = Vector2(4, 4)
 	c.home = Vector2(12, 4)
 	b.terrain.boxes.append(AABB(Vector3(0, 0, 14), Vector3(40, 4, 1)))
@@ -229,6 +228,53 @@ func test_detection_uses_one_person() -> void:
 	check(not b.senses_party(c), "an exposed flank isn't noticed")
 	b.party.pos.x = 21.5
 	check(b.senses_party(c), "stepping out is noticed")
+
+
+func test_unseen_hunters_stay_in_real_time() -> void:
+	var b := field([{rect = [5, 14, 30, 1], height = 4}], [foe("flanker", 20, 5)])
+	var c := b.creatures[0]
+	b._make_aware(c)
+	for i in 20:
+		b.tick(0.05)
+	check(b.mode == Battle.Mode.EXPLORE and c.pos.distance_to(Vector2(20, 5)) > 3, "it hunts while hidden")
+	for i in 400:
+		if b.mode == Battle.Mode.EXPLORE:
+			b.tick(0.05)
+	check(b.mode == Battle.Mode.ORDERS and b.has_clear_line(c), "combat starts once it is in the open")
+
+
+func test_combat_starts_on_sight() -> void:
+	var b := field([], [foe("rusher", 20, 4, 0)])
+	b.tick(0.05)
+	check(b.mode == Battle.Mode.EXPLORE, "a creature that hasn't noticed you starts nothing")
+	b._make_aware(b.creatures[0])
+	b.tick(0.05)
+	check(b.mode == Battle.Mode.ORDERS, "a hunter in view starts combat")
+
+
+func test_ambush_from_behind() -> void:
+	for kind: String in ["rusher", "shooter"]:
+		var b := field([], [foe(kind, 20, 38, 0)])
+		var c := b.creatures[0]
+		b._make_aware(c)
+		b.tick(0.05)
+		check(b.mode == Battle.Mode.EXPLORE, "%s: far behind isn't seen" % kind)
+		for i in 400:
+			if b.mode == Battle.Mode.EXPLORE:
+				b.tick(0.05)
+		var distance := c.pos.distance_to(b.party.pos)
+		var limit := 12.0 if kind == "shooter" else 6.0
+		check(b.mode == Battle.Mode.ORDERS and distance <= limit and distance > limit - 1,
+				"%s: combat starts just before it can strike (%.1f m)" % [kind, distance])
+
+
+func test_real_time_hunters_give_up() -> void:
+	var b := field([{rect = [0, 14, 40, 1], height = 4}], [foe("rusher", 20, 9)])
+	var c := b.creatures[0]
+	b._make_aware(c)
+	for i in 1200:
+		b.tick(0.05)
+	check(b.mode == Battle.Mode.EXPLORE and c.state == Creature.State.IDLE, "a hunter that can't find you goes home")
 
 
 func test_walls_muffle_sound() -> void:
@@ -268,7 +314,7 @@ func test_player_can_always_look_back() -> void:
 func test_apex_never_gives_up() -> void:
 	var b := field([{rect = [0, 14, 40, 1], height = 4}], [foe("apex", 20, 5)])
 	b._make_aware(b.creatures[0])
-	b.tick(0.05)
+	b.start_combat()
 	for i in 8:
 		b.confirm_orders()
 		run(b)
@@ -313,7 +359,10 @@ func test_luring_bunches_the_pack() -> void:
 		for c in b.creatures:
 			if c.group == "pack":
 				b._make_aware(c)
-		b.tick(0.05)
+		for i in 600:
+			if b.mode == Battle.Mode.EXPLORE:
+				b.tick(0.05)
+		check(b.mode == Battle.Mode.ORDERS, "the pack comes to you")
 		var sio := member(b, "Sio")
 		for i in 4:
 			for c in b.living_creatures():

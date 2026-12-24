@@ -22,6 +22,7 @@ const TURN_SPEED := 2.4
 const CREATURE_WALK := 3.0
 const CREATURE_RUN := 9.0
 const ACTION_PAUSE := 0.45
+const THINK_SECONDS := 0.4
 
 var data: GameData
 var rules: Dictionary
@@ -298,11 +299,55 @@ func _tick_explore(delta: float) -> void:
 	for c in living_creatures():
 		_wander(c, delta)
 	_notice_all()
-	if _any_hunting():
-		_enter_combat()
+	for c in living_creatures():
+		if c.state == Creature.State.AWARE and _makes_contact(c):
+			if not party_sees(c):
+				logged.emit("Ambush! Something is behind you.")
+			_enter_combat()
+			return
+
+
+## Whether a creature is in the party's view: ahead, with a clear line to it.
+func party_sees(c: Creature) -> bool:
+	var angle := absf(Angles.relative(party.facing, c.pos - party.pos))
+	return angle <= deg_to_rad(rules.party_view_degrees) / 2 and has_clear_line(c)
+
+
+## A clear line from the middle of the party, in any direction.
+func has_clear_line(c: Creature) -> bool:
+	return terrain.visible_points(party.zone_eye("center"), c.pos, c.height) > 0
+
+
+## Combat starts when the party sees a hunter, or when one it can't see gets
+## close enough in the open to strike.
+func _makes_contact(c: Creature) -> bool:
+	if party_sees(c):
+		return true
+	var ambush: float = rules.ambush_distance_ranged if c.is_ranged() else rules.ambush_distance
+	return c.pos.distance_to(party.pos) <= ambush and has_clear_line(c)
+
+
+## Follows the party in real time, by the same rules as a turn in combat.
+func _hunt(c: Creature, delta: float) -> void:
+	c.lost_time += delta
+	c.think_time -= delta
+	if c.think_time <= 0.0:
+		c.think_time = THINK_SECONDS
+		var searched: bool = c.lost_time >= rules.hunt_seconds_per_search_round
+		_track(c, searched)
+		if searched or c.rounds_lost == 0:
+			c.lost_time = 0.0
+		if c.state != Creature.State.AWARE:
+			return
+		if c.path.is_empty() or c.rounds_lost == 0:
+			_plan_move(c)
+	_advance(c, float(rules.hunt_speed) * delta)
 
 
 func _wander(c: Creature, delta: float) -> void:
+	if c.state == Creature.State.AWARE:
+		_hunt(c, delta)
+		return
 	if c.state == Creature.State.RETURNING:
 		c.hp = minf(c.max_hp, c.hp + c.max_hp * float(rules.give_up_regen_per_second) * delta)
 		_walk_home(c, CREATURE_WALK * 1.6 * delta)
@@ -379,6 +424,8 @@ func _make_aware(c: Creature) -> void:
 	c.state = Creature.State.AWARE
 	c.last_known = party.pos
 	c.rounds_lost = 0
+	c.think_time = 0.0
+	c.lost_time = 0.0
 	c.path.clear()
 
 
@@ -689,12 +736,13 @@ func _creature_turn(c: Creature) -> void:
 	_allowance = c.move
 
 
-## Updates what a hunting creature knows, and whether it gives up.
-func _track(c: Creature) -> void:
+## Updates what a hunting creature knows, and whether it gives up. searched is
+## true when another round of looking without finding the party has passed.
+func _track(c: Creature, searched := true) -> void:
 	if senses_party(c):
 		c.last_known = party.pos
 		c.rounds_lost = 0
-	else:
+	elif searched or c.rounds_lost == 0:
 		c.rounds_lost += 1
 	if c.pursuit.get("never_gives_up", false):
 		c.last_known = party.pos
@@ -705,7 +753,8 @@ func _track(c: Creature) -> void:
 	if too_far or c.rounds_lost > int(c.pursuit.get("search_rounds", 0)):
 		c.state = Creature.State.RETURNING
 		c.path.clear()
-		logged.emit("%s gives up the chase." % c.name)
+		if in_combat() or party_sees(c):
+			logged.emit("%s gives up the chase." % c.name)
 
 
 func _plan_move(c: Creature) -> void:

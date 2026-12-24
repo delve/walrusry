@@ -503,7 +503,9 @@ func _on_effect(kind: String, info: Dictionary) -> void:
 				_hud.flash(info.target)
 		"miss": _float_text("miss", info.at, Color("dddddd"))
 		"heal": _float_text("+%d" % info.amount, info.at, Color("8be28b"))
-		"notice": _float_text("!", info.creature.pos, Color("ff6b5e"))
+		"notice":
+			if battle.has_clear_line(info.creature):
+				_float_text("!", info.creature.pos, Color("ff6b5e"), false)
 		"shot": _streak(info.from, info.to, 0.05, Color("fff3b0"))
 		"blast":
 			var ball := SphereMesh.new()
@@ -545,12 +547,12 @@ func _streak(from: Vector2, to: Vector2, width: float, color: Color) -> void:
 	tween.tween_callback(node.queue_free)
 
 
-func _float_text(text: String, at: Vector2, color: Color) -> void:
+func _float_text(text: String, at: Vector2, color: Color, through_walls := true) -> void:
 	var label := Label3D.new()
 	label.text = text
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.fixed_size = true
-	label.no_depth_test = true
+	label.no_depth_test = through_walls
 	label.pixel_size = 0.0016
 	label.font_size = 36
 	label.outline_size = 12
