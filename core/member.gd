@@ -11,6 +11,8 @@ var zone: String
 var energy: float
 var max_energy: float
 var powers: Array
+## Smells like dinner: a constant draw for enemies that rush.
+var scented: bool
 ## Turn state for the current round.
 var gone := false
 var forfeited := false
@@ -22,3 +24,4 @@ func _init(stats: Dictionary, data: GameData) -> void:
 	max_energy = stats.energy
 	energy = max_energy
 	powers = stats.powers
+	scented = stats.get("scented", false)

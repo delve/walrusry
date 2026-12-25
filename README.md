@@ -41,8 +41,8 @@ From the start, with the hall ahead of you:
 - `data/`: characters, weapons, powers, creatures, the map and every
   tunable number. Changing the genre or the balance starts here.
 - `core/`: the rules and the simulation. It never touches the scene tree.
-  `battle.gd` is the place to start, and `senses.gd` decides who sees and hears
-  whom.
+  `battle.gd` is the place to start, `senses.gd` decides who sees and hears
+  whom, and `targeting.gd` decides who enemies go for.
 - `ui/`: drawing, input and the HUD.
 - `tests/`: rule checks that run without a window:
 

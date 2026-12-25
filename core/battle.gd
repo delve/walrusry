@@ -29,6 +29,7 @@ var data: GameData
 var rules: Dictionary
 var terrain: Terrain
 var senses: Senses
+var targeting: Targeting
 ## Named areas of the map with a hint each: {name, hint, area}.
 var rooms: Array[Dictionary] = []
 var party := Party.new()
@@ -80,6 +81,7 @@ func _init(p_data: GameData, p_seed := 0) -> void:
 	for stats: Dictionary in data.party:
 		party.members.append(Member.new(stats, data))
 	senses = Senses.new(party, terrain, rules)
+	targeting = Targeting.new(party, rules, rng, _can_strike)
 	for group: Dictionary in arena.get("groups", []):
 		_place_creatures(group.creatures, group.name, Vector2.ZERO)
 	for room: Dictionary in arena.get("rooms", []):
@@ -332,6 +334,10 @@ func _chance(attacker: Combatant, target: Combatant, visible: int, bonus: float)
 	return clampf(chance, rules.min_hit, rules.max_hit)
 
 
+func _can_strike(c: Creature, m: Member) -> bool:
+	return assess_strike(c, m).ok
+
+
 # --- Exploring ---------------------------------------------------------------
 
 
@@ -390,6 +396,7 @@ func _hunt(c: Creature, delta: float) -> void:
 			c.lost_time = 0.0
 		if c.state != Creature.State.AWARE:
 			return
+		targeting.update(c)
 		if c.path.is_empty() or c.rounds_lost == 0:
 			_plan_move(c)
 	_advance(c, float(rules.hunt_speed) * delta)
@@ -544,6 +551,7 @@ func _begin_round() -> void:
 	interrupt_wanted = false
 	interrupting = false
 	party.noise = rules.noise.still
+	targeting.begin_round()
 	_waiting.clear()
 	queue.clear()
 	_round_members = party.living()
@@ -554,6 +562,7 @@ func _begin_round() -> void:
 	for c in living_creatures():
 		c.initiative = _roll_initiative(c)
 		c.ability_wait -= 1
+		targeting.update(c)
 	if rolling:
 		_build_queue()
 		mode = Mode.RESOLVE
@@ -672,6 +681,7 @@ func _end_round() -> void:
 	_notice_all()
 	if _is_over():
 		mode = Mode.EXPLORE
+		targeting.lures.clear()
 		for m in party.members:
 			m.defending = false
 			m.gone = false
@@ -862,21 +872,32 @@ func _creature_turn(c: Creature) -> void:
 	c.defending = false
 	if c.state == Creature.State.AWARE:
 		_track(c)
+	targeting.update(c)
 	if c.state == Creature.State.AWARE and _can_shriek(c):
 		_shriek(c)
+		targeting.end_turn(c)
 		_busy = ACTION_PAUSE * 1.6
 		return
 	if c.state == Creature.State.RETURNING:
 		c.hp = minf(c.max_hp, c.hp + c.max_hp * float(rules.give_up_regen_per_turn))
 		if c.path.is_empty():
 			c.path = terrain.find_path(c.pos, c.home, c.radius, _crowd(c))
-	elif c.rounds_lost == 0 and _pick_victim(c) != null:
+	elif c.rounds_lost == 0 and _is_in_place(c):
 		# Once in reach it stays and fights, flankers included.
 		c.path.clear()
 	else:
 		_plan_move(c)
 	_acting = c
 	_allowance = c.move
+
+
+## Whether it can stay where it is this turn.
+func _is_in_place(c: Creature) -> bool:
+	if c.draw == null:
+		return c.target != null
+	if c.draw.member != null:
+		return c.target == c.draw.member
+	return c.pos.distance_to(_place_at_lure(c)) < c.radius
 
 
 ## Updates what a hunting creature knows, and whether it gives up. searched is
@@ -922,6 +943,7 @@ func _restart_chase(c: Creature) -> void:
 func _give_up(c: Creature) -> void:
 	c.state = Creature.State.RETURNING
 	c.path.clear()
+	targeting.forget(c)
 	if in_combat() or senses.party_sees(c):
 		logged.emit("%s gives up the chase." % display_name(c))
 
@@ -944,7 +966,9 @@ func _group_is_leashed(c: Creature) -> bool:
 func _plan_move(c: Creature) -> void:
 	var goal := c.last_known
 	if c.rounds_lost == 0:
-		if c.behaviour == "shoot":
+		if c.draw != null and c.draw.member == null:
+			goal = _place_at_lure(c)
+		elif c.behaviour == "shoot":
 			goal = _shooting_place(c)
 		else:
 			goal = _place_beside_party(c)
@@ -978,6 +1002,23 @@ func _search_place(c: Creature) -> Vector2:
 	return best
 
 
+## The free place closest to the lure, so that enemies crowd around it.
+func _place_at_lure(c: Creature) -> Vector2:
+	var spot := c.draw.spot
+	var from := Vector3(spot.x, 1.0, spot.y)
+	for ring in 13:
+		var best := Vector2.INF
+		for i in 1 if ring == 0 else 24:
+			var place := spot + Vector2.from_angle(TAU * i / 24) * ring * 0.5
+			if not _creature_blocked(c, place, false) \
+					and terrain.line_clear(from, Vector3(place.x, 1.0, place.y)) \
+					and c.pos.distance_to(place) < c.pos.distance_to(best):
+				best = place
+		if best != Vector2.INF:
+			return best
+	return c.pos
+
+
 func _place_beside_party(c: Creature) -> Vector2:
 	var best := party.pos
 	var best_score := INF
@@ -991,6 +1032,9 @@ func _place_beside_party(c: Creature) -> Vector2:
 		if c.behaviour == "flank":
 			# Worth a long way round to reach an unguarded side.
 			score += (PI - absf(Angles.relative(party.facing, dir))) * 8.0
+		if c.draw != null:
+			# Go round to the zone of whoever draws it, or where that zone is exposed.
+			score += party.rank_toward(c.draw.member.zone, place) * 100.0
 		if score < best_score:
 			best_score = score
 			best = place
@@ -1000,6 +1044,7 @@ func _place_beside_party(c: Creature) -> Vector2:
 func _shooting_place(c: Creature) -> Vector2:
 	var best := party.pos
 	var best_score := -INF
+	var aim := party.pos if c.draw == null else targeting.place_of(c.draw)
 	for i in 32:
 		var place := c.pos + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.0, c.move)
 		if _creature_blocked(c, place, false):
@@ -1007,7 +1052,7 @@ func _shooting_place(c: Creature) -> Vector2:
 		var distance := place.distance_to(party.pos)
 		var from := Vector3(place.x, c.height * 0.9, place.y)
 		var score := -absf(distance - 11.0)
-		if terrain.visible_points(from, party.pos, Party.BODY_HEIGHT) > 0:
+		if terrain.visible_points(from, aim, Party.BODY_HEIGHT) > 0:
 			score += 50.0
 		if score > best_score:
 			best_score = score
@@ -1034,24 +1079,13 @@ func _continue_creature(delta: float) -> void:
 	if c.rounds_lost > 0 and senses.creature_senses_party(c):
 		c.last_known = party.pos
 		_restart_chase(c)
+		targeting.update(c)
 	if c.rounds_lost == 0:
 		c.facing = Angles.from_dir(party.pos - c.pos)
-		var victim := _pick_victim(c)
+		var victim := targeting.pick_target(c)
 		if victim != null:
 			_swing(c, victim, assess_strike(c, victim).chance, c.pos, party.member_pos(victim))
-
-
-func _pick_victim(c: Creature) -> Member:
-	var options: Array[Member] = []
-	for m in party.living():
-		if assess_strike(c, m).ok:
-			options.append(m)
-	if options.is_empty():
-		return null
-	if not c.is_ranged():
-		var nearest := options.map(func(m: Member) -> int: return party.rank_toward(m.zone, c.pos)).min() as int
-		options = options.filter(func(m: Member) -> bool: return party.rank_toward(m.zone, c.pos) == nearest)
-	return options[rng.randi_range(0, options.size() - 1)]
+	targeting.end_turn(c)
 
 
 # --- Movement of bodies ------------------------------------------------------

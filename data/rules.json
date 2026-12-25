@@ -32,6 +32,11 @@
   "hunt_seconds_per_search_round": 4.0,
   "hunting_sight": 1.5,
   "alert_radius": 14.0,
+  "draws": {
+    "challenge": { "strength": 3, "radius": 8.0 },
+    "lure": { "strength": 2, "radius": 12.0, "rounds": 3 },
+    "scent": { "strength": 1, "behaviours": ["rush"] }
+  },
   "give_up_regen_per_turn": 0.25,
   "give_up_regen_per_second": 0.12,
   "party_recovery_per_second": 0.04

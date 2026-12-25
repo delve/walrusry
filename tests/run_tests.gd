@@ -205,13 +205,178 @@ func test_flankers_stay_in_the_fight() -> void:
 				m.order = {type = "defend"}
 				m.hp = m.max_hp
 			var before := c.pos
-			var could := b._pick_victim(c) != null
+			var could := b.targeting.pick_target(c) != null
 			b.confirm_orders()
 			run(b)
 			if could:
 				engaged = true
 				moved += before.distance_to(c.pos)
 		check(engaged and moved < 0.01, "%s stays once in reach (moved %.1f m)" % [kind, moved])
+
+
+## A battle in progress where everyone in the party defends and can't go down.
+func siege(creatures: Array, boxes: Array = []) -> Battle:
+	var b := field(boxes, creatures)
+	for m in b.party.members:
+		m.hp = 10000
+		m.max_hp = 10000
+	for c in b.creatures:
+		b._make_aware(c)
+	b.start_combat()
+	return b
+
+
+func play_round(b: Battle) -> void:
+	for m in b.party.members:
+		m.order = {type = "defend"}
+	b.confirm_orders()
+	run(b)
+
+
+func test_enemies_keep_their_target() -> void:
+	for kind: String in ["rusher", "shooter"]:
+		var b := siege([foe(kind, 20, 17.7 if kind == "rusher" else 10.0)])
+		var c := b.creatures[0]
+		play_round(b)
+		var first := c.target
+		check(first != null and first.zone == "front", "%s: attacks the closest zone" % kind)
+		var changes := 0
+		for i in 8:
+			play_round(b)
+			changes += 1 if c.target != first else 0
+		check(changes == 0, "%s: stays with its target" % kind)
+		first.hp = 0
+		play_round(b)
+		check(c.target != null and c.target != first and c.target.is_up(), "%s: picks another when it goes down" % kind)
+	var turned := siege([foe("rusher", 20, 17.7)])
+	play_round(turned)
+	turned.party.facing = PI
+	play_round(turned)
+	check(turned.creatures[0].target == member(turned, "Wren"), "and when it is out of reach")
+
+
+func test_challenge() -> void:
+	var b := siege([foe("rusher", 20, 17.7), foe("rusher", 20, 2)])
+	var near := b.creatures[0]
+	var wren := member(b, "Wren")
+	play_round(b)
+	b.creatures[1].pos = Vector2(20, 2)
+	check(b.targeting.challenge(wren, b.living_creatures()) == 1, "only those within 8 m are challenged")
+	for i in 2:
+		play_round(b)
+	check(near.target == wren and b.party.zone_facing(near.pos) == "rear", "it walks round to the challenger")
+	check(near.challenges.is_empty(), "the challenge ends with its turn")
+	for i in 3:
+		play_round(b)
+	check(near.target == wren, "it stays on the challenger")
+	b.targeting.challenge(member(b, "Brask"), b.living_creatures())
+	b.targeting.update(near)
+	check(near.draw.member == member(b, "Brask"), "a new challenge takes over")
+	b.targeting.end_turn(near)
+	member(b, "Brask").hp = 0
+	b.targeting.update(near)
+	check(near.draw == null, "nobody stays on a challenger who is down")
+
+
+func test_priority_of_draws() -> void:
+	var b := siege([foe("rusher", 20, 14), foe("shooter", 22, 14), foe("rusher", 18, 14)])
+	var c := b.creatures[0]
+	b.creatures[2].living = false
+	var kesh := member(b, "Kesh")
+	kesh.scented = true
+	b._begin_round()
+	check(c.draw.kind == "scent" and c.draw.member == kesh, "the scent draws those who rush")
+	check(b.creatures[1].draw == null, "but not those who shoot")
+	check(b.creatures[2].draw == null, "or machines")
+	b.targeting.throw_lure(Vector2(24, 10))
+	b.targeting.challenge(member(b, "Marl"), b.living_creatures())
+	b.targeting.update(c)
+	check(c.draw.kind == "challenge", "a challenge beats a lure")
+	b.targeting.end_turn(c)
+	b.targeting.update(c)
+	check(c.draw.kind == "lure", "after it the lure wins, not the challenger")
+	b.targeting.end_turn(b.creatures[1])
+	b.targeting.update(b.creatures[1])
+	check(b.creatures[1].draw.kind == "lure", "lures draw shooters too")
+	b.targeting.update(b.creatures[2])
+	check(b.creatures[2].draw.kind == "challenge", "but a machine is only drawn by the challenge")
+	for i in 3:
+		b._begin_round()
+		check(c.draw.kind == "lure", "the lure works in round %d after the throw" % (i + 1))
+	b._begin_round()
+	check(c.draw.kind == "scent", "then the scent draws it again")
+	kesh.hp = 0
+	b.targeting.update(c)
+	check(c.draw == null, "but only while the scented character stands")
+	b.targeting.throw_lure(Vector2(20, 8))
+	c.rounds_lost = 1
+	b.targeting.update(c)
+	check(c.draw == null, "those who are searching ignore lures")
+
+
+func test_closest_of_equal_draws() -> void:
+	var b := siege([foe("rusher", 20, 10)])
+	var c := b.creatures[0]
+	b.targeting.throw_lure(Vector2(26, 10))
+	b.targeting.throw_lure(Vector2(17, 10))
+	b.targeting.update(c)
+	check(c.draw.spot == Vector2(17, 10), "goes to the closest lure")
+	c.pos = Vector2(25, 10)
+	b.targeting.update(c)
+	check(c.draw.spot == Vector2(17, 10), "and doesn't change its mind on the way")
+	b.targeting.throw_lure(Vector2(33, 10))
+	b.targeting.update(c)
+	check(c.draw.spot == Vector2(26, 10), "until a new lure makes it look again")
+	b.targeting.throw_lure(Vector2(25, 11))
+	b.targeting.update(c)
+	check(c.draw.spot == Vector2(25, 11), "which it goes to if it is closest")
+	c.pos = Vector2(20, 14)
+	b.targeting.challenge(member(b, "Wren"), b.living_creatures())
+	b.targeting.challenge(member(b, "Ione"), b.living_creatures())
+	b.targeting.challenge(member(b, "Sio"), b.living_creatures())
+	b.targeting.update(c)
+	check(c.draw.member == member(b, "Ione"), "the closest challenger wins")
+
+
+func test_enemies_at_a_lure() -> void:
+	var foes: Array = []
+	for i in 6:
+		foes.append(foe("rusher", 15 + i * 2, 12))
+	var b := siege(foes)
+	b.targeting.throw_lure(Vector2(20, 9))
+	for i in 3:
+		play_round(b)
+	var clump := b.assess_area(member(b, "Wren"), "frag", Vector2(20, 9))
+	check(clump.creatures.size() == 6, "the pack gathers at a distant lure (%d of 6)" % clump.creatures.size())
+	check(b.party.members.all(func(m: Member) -> bool: return m.hp == m.max_hp), "and can't hurt anyone from there")
+	for i in 4:
+		play_round(b)
+	check(b.party.members.any(func(m: Member) -> bool: return m.hp < m.max_hp), "once it runs out they attack again")
+
+	var close := siege([foe("rusher", 20, 12), foe("shooter", 24, 12)])
+	close.targeting.throw_lure(Vector2(20, 17.7))
+	for i in 3:
+		play_round(close)
+	check(close.creatures.all(func(c: Creature) -> bool: return c.pos.distance_to(Vector2(20, 17.7)) < 2), "both go to a lure nearby")
+	check(close.creatures.all(func(c: Creature) -> bool: return c.target != null), "and attack whoever is in reach")
+
+
+func test_scent_brings_rushers_round() -> void:
+	var b := siege([foe("rusher", 20, 12)])
+	member(b, "Wren").scented = true
+	for i in 3:
+		play_round(b)
+	check(b.creatures[0].target == member(b, "Wren"), "a rusher goes round to the scented character")
+	var center := siege([foe("rusher", 20, 12)])
+	member(center, "Sio").scented = true
+	for i in 3:
+		play_round(center)
+	check(center.creatures[0].target != null and center.creatures[0].target != member(center, "Sio"),
+			"it attacks someone else when the scented one is out of reach")
+	member(center, "Wren").hp = 0
+	for i in 3:
+		play_round(center)
+	check(center.creatures[0].target == member(center, "Sio"), "and comes in through a side with nobody standing")
 
 
 func test_guards_give_up_first() -> void:
