@@ -6,6 +6,7 @@ const MEMBER_COLORS := {
 	"front": Color("e0a458"), "left": Color("7fb069"), "right": Color("5fa8a0"),
 	"rear": Color("b089c9"), "center": Color("e6e1c5"),
 }
+const TELEPORTER_COLOR := Color("55d6e8")
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 
 var battle: Battle
@@ -52,25 +53,33 @@ func _ready() -> void:
 
 
 func restart() -> void:
-	for child in _bodies.get_children():
-		child.queue_free()
-	_creature_nodes.clear()
-	_member_nodes.clear()
 	var had := battle != null
 	var friendly_fire: float = battle.rules.friendly_fire if had else 0.8
 	battle = Battle.new(GameData.new())
 	battle.rules.friendly_fire = friendly_fire
 	battle.logged.connect(_hud.add_line)
 	battle.effect.connect(_on_effect)
+	battle.entered_room.connect(_build_room)
 	selected = battle.party.members[0]
+	_build_room()
+	_hud.battle_changed()
+
+
+## Draws the room the party is in, in place of the last one.
+func _build_room() -> void:
+	for child in _bodies.get_children():
+		child.queue_free()
+	_creature_nodes.clear()
+	_member_nodes.clear()
+	_visible_now.clear()
 	aiming = ""
 	hovered = null
 	_look = 0.0
+	_glide = 0.0
 	_build_terrain()
 	_build_party()
 	for c in battle.creatures:
 		_build_creature(c)
-	_hud.battle_changed()
 
 
 func _process(delta: float) -> void:
@@ -464,8 +473,8 @@ func _build_terrain() -> void:
 	ground.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	ground.uv1_scale = Vector3(size.x / 4, size.y / 4, 1)
 	_mesh(floor_mesh, ground, Vector3(size.x / 2, 0, size.y / 2), _bodies)
-	for room in battle.rooms:
-		_build_sign(room)
+	for teleporter in battle.room.teleporters:
+		_build_teleporter(teleporter)
 	for b in battle.terrain.boxes:
 		var box := BoxMesh.new()
 		box.size = b.size
@@ -473,17 +482,28 @@ func _build_terrain() -> void:
 		_mesh(box, _solid(color), b.get_center(), _bodies)
 
 
-## The room's name over its door, facing the hall.
-func _build_sign(room: Dictionary) -> void:
-	var middle: Vector2 = room.area.get_center()
-	var north := middle.y < battle.terrain.size.y / 2
+## A glowing pad, with the name of where it leads above it.
+func _build_teleporter(teleporter: Room.Teleporter) -> void:
+	var at := Vector3(teleporter.pos.x, 0, teleporter.pos.y)
+	var pad := CylinderMesh.new()
+	pad.top_radius = Room.Teleporter.RADIUS
+	pad.bottom_radius = Room.Teleporter.RADIUS
+	pad.height = 0.06
+	_mesh(pad, _flat(TELEPORTER_COLOR), at + Vector3.UP * 0.03, _bodies)
+	var glow := CylinderMesh.new()
+	glow.top_radius = Room.Teleporter.RADIUS
+	glow.bottom_radius = Room.Teleporter.RADIUS
+	glow.height = 2.2
+	glow.cap_top = false
+	glow.cap_bottom = false
+	_mesh(glow, _flat(Color(TELEPORTER_COLOR, 0.25)), at + Vector3.UP * 1.1, _bodies)
 	var label := Label3D.new()
-	label.text = room.name
+	label.text = teleporter.to
 	label.font_size = 96
-	label.pixel_size = 0.006
+	label.pixel_size = 0.005
 	label.outline_size = 24
-	label.position = Vector3(middle.x, 3.4, room.area.end.y + 1.05 if north else room.area.position.y - 1.05)
-	label.rotation.y = 0.0 if north else PI
+	label.position = at + Vector3.UP * 2.7
+	label.rotation.y = PI - teleporter.facing
 	_bodies.add_child(label)
 
 
@@ -535,13 +555,6 @@ func _build_creature(c: Creature) -> void:
 
 func _seen(c: Creature) -> bool:
 	return _visible_now.has(c)
-
-
-func current_room() -> Dictionary:
-	for room in battle.rooms:
-		if room.area.has_point(battle.party.pos):
-			return room
-	return {}
 
 
 func _place_bodies(delta: float) -> void:

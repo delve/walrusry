@@ -172,10 +172,7 @@ func refresh() -> void:
 	if battle.ambushed:
 		_title.text = "Ambush!"
 		_hint.text = "The fastest enemies get a free turn."
-	var room: Dictionary = arena.current_room()
-	_room.visible = not room.is_empty()
-	if _room.visible:
-		_room.text = "%s: %s" % [room.name, room.hint]
+	_room.text = "%s: %s" % [battle.room.name, battle.room.hint]
 	_effects.text = _describe_effects(battle.party)
 	_effects.visible = _effects.text != ""
 	_main.disabled = false

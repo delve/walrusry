@@ -1,8 +1,8 @@
 # walrusry
 
 A party-based RPG with mixed turn-based and real-time combat, inspired by the
-systems of Wizardry 8. Right now it is a tech demo with plain shapes: ten rooms
-off a central hallway, each built to show some of the rules.
+systems of Wizardry 8. Right now it is a tech demo with plain shapes: ten separate
+rooms, each built to show some of the rules.
 
 **[docs/rules.md](docs/rules.md) documents every rule.**
 
@@ -24,7 +24,9 @@ Open the folder in [Godot 4.8](https://godotengine.org/download) and press F5.
 
 ### The rooms
 
-From the start, with the hall ahead of you:
+You start in a hub with ten teleporters. Step onto one to enter its room, and onto
+the one behind you there to come back. The rooms are separate places, so nothing
+you do in one reaches another.
 
 | On the left | Shows | On the right | Shows |
 | --- | --- | --- | --- |
@@ -34,14 +36,17 @@ From the start, with the hall ahead of you:
 | Flankers | Facing and zones | Unseen | Invisible creatures and Scan |
 | Guards | Calling for help, leashes, healing | Apex | A hunter that never gives up |
 
-"Reset all rooms" puts everything back. `data/arena.json` holds the map.
+Each room is 60 x 60 m. Except on the practice range, you arrive at least 28 m from
+the nearest enemy. That leaves space to walk in and out of ranges as long as 20 m.
+
+"Reset all rooms" puts everything back. `data/arena.json` holds the rooms.
 
 ## Code
 
-- `data/`: characters, weapons, powers, creatures, the map and every
+- `data/`: characters, weapons, powers, creatures, the rooms and every
   tunable number. Changing the genre or the balance starts here.
 - `core/`: the rules and the simulation. It never touches the scene tree.
-  `battle.gd` is the place to start, `senses.gd` decides who sees and hears
+  `battle.gd` is the place to start, `room.gd` is one separate place, `senses.gd` decides who sees and hears
   whom, and `targeting.gd` decides who enemies go for.
 - `ui/`: drawing, input and the HUD.
 - `tests/`: rule checks that run without a window:
