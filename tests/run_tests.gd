@@ -239,7 +239,7 @@ func test_enemies_keep_their_target() -> void:
 		var c := b.creatures[0]
 		play_round(b)
 		var first := c.target
-		check(first != null and first.zone == "front", "%s: attacks the closest zone" % kind)
+		check(first != null, "%s: attacks someone" % kind)
 		var changes := 0
 		for i in 8:
 			play_round(b)
@@ -253,6 +253,24 @@ func test_enemies_keep_their_target() -> void:
 	turned.party.facing = PI
 	play_round(turned)
 	check(turned.creatures[0].target == member(turned, "Wren"), "and when it is out of reach")
+
+
+func test_only_lures_make_shooters_pick_the_closest() -> void:
+	var zones: Dictionary = {}
+	var lured_zones: Dictionary = {}
+	for battle_seed in range(1, 21):
+		var b := siege([foe("shooter", 20, 10)])
+		var c := b.creatures[0]
+		b.rng.seed = battle_seed
+		c.target = null
+		play_round(b)
+		zones[c.target.zone] = true
+		c.target = member(b, "Wren")
+		b.targeting.throw_lure(Vector2(20, 11))
+		play_round(b)
+		lured_zones[c.target.zone] = true
+	check(zones.size() > 1, "a shooter picks from every zone it can hit: %s" % [zones.keys()])
+	check(lured_zones.keys() == ["front"], "at a lure it drops its target for the closest: %s" % [lured_zones.keys()])
 
 
 func test_challenge() -> void:

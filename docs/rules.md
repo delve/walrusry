@@ -218,8 +218,8 @@ applies:
    and nothing else draws the enemy, it stays on the challenger.
 3. **Its current target,** as long as it can still attack it. So it only changes when
    the target goes down or gets out of reach, or when a draw takes over.
-4. **The closest character it can attack.** Everyone in a zone is equally close, so
-   chance decides among them. This goes for ranged enemies too.
+4. **Its usual choice:** a random character it can attack. Without a ranged attack it
+   only picks from the nearest zone.
 
 An enemy whose Challenge ends while a lure or a scent is active goes to that
 instead, and forgets the challenger. The same happens when a lure runs out near
@@ -231,9 +231,10 @@ someone with a scent.
   blocks the way, it gets as close as it can.
 - If it can't attack a draw or its last challenger this turn, it attacks someone it
   can reach, and keeps going for the same target next turn.
-- An enemy drawn to a lure goes to that spot and stays there. It still attacks
-  anyone in range from there. A lure thrown far away keeps enemies that fight up
-  close off you, but not ranged ones.
+- An enemy drawn to a lure goes to that spot and stays there. It drops its old
+  target, attacks the closest character in range from there, even if it is a
+  ranged enemy, and then keeps to that one. A lure thrown far away keeps enemies
+  that fight up close off you, but not ranged ones.
 - Enemies that are searching or going home ignore draws.
 
 **What the module gives back** is the target and what draws the enemy, if

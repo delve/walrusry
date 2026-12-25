@@ -968,6 +968,8 @@ func _plan_move(c: Creature) -> void:
 	if c.rounds_lost == 0:
 		if c.draw != null and c.draw.member == null:
 			goal = _place_at_lure(c)
+			# It attacks whoever is closest once it gets there.
+			c.target = null
 		elif c.behaviour == "shoot":
 			goal = _shooting_place(c)
 		else:

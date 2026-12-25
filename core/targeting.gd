@@ -91,13 +91,13 @@ func update(c: Creature) -> void:
 
 
 ## Whom it attacks from where it stands, or null if it can't reach anyone: the
-## member who draws it, or else the one it was already attacking, or else one of
-## the closest.
+## member who draws it, or else the one it was already attacking, or else its
+## usual choice.
 func pick_target(c: Creature) -> Member:
 	if c.draw != null and c.draw.member != null and _can_strike.call(c, c.draw.member):
 		c.target = c.draw.member
 	elif c.target == null or not _can_strike.call(c, c.target):
-		c.target = _closest_target(c)
+		c.target = _usual_choice(c)
 	return c.target
 
 
@@ -126,6 +126,9 @@ func _update_draw(c: Creature) -> void:
 		# The newer one wins a tie, such as two challengers in one zone.
 		if c.pos.distance_to(place_of(option)) <= c.pos.distance_to(place_of(c.draw)):
 			c.draw = option
+	# A lure overrides whom it was attacking.
+	if c.draw.kind == "lure":
+		c.target = null
 
 
 func place_of(draw: Draw) -> Vector2:
@@ -177,15 +180,21 @@ func _current_scents() -> Array[Draw]:
 	return _scents
 
 
-## Everyone in a zone is equally far away, so chance decides among them.
-func _closest_target(c: Creature) -> Member:
+## Without a ranged attack it only picks from the nearest zone. So does anyone at
+## a lure. Chance decides among those who are left.
+func _usual_choice(c: Creature) -> Member:
 	var options: Array[Member] = party.living().filter(
 			func(m: Member) -> bool: return _can_strike.call(c, m))
 	if options.is_empty():
 		return null
-	var nearest: int = options.map(func(m: Member) -> int: return party.rank_toward(m.zone, c.pos)).min()
-	options = options.filter(func(m: Member) -> bool: return party.rank_toward(m.zone, c.pos) == nearest)
+	if not c.is_ranged() or (c.draw != null and c.draw.kind == "lure"):
+		options = _nearest_zone(c, options)
 	return options[rng.randi_range(0, options.size() - 1)]
+
+
+func _nearest_zone(c: Creature, options: Array[Member]) -> Array[Member]:
+	var nearest: int = options.map(func(m: Member) -> int: return party.rank_toward(m.zone, c.pos)).min()
+	return options.filter(func(m: Member) -> bool: return party.rank_toward(m.zone, c.pos) == nearest)
 
 
 func _new_draw(kind: String) -> Draw:
