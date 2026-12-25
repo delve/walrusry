@@ -187,6 +187,58 @@ up, each take a free turn before round 1. At least three do (`ambush_minimum`),
 or all of them if there are fewer. Nobody in the party can act or move until the
 free turns are over.
 
+## Target acquisition
+
+**Planned, not built yet.** This is the proposed logic. Today a creature's choice
+of target is spread over several functions in `core/battle.gd`.
+
+One module, `core/targeting.gd`, decides who or what each enemy goes for. The
+behaviours below (`rush`, `flank`, `shoot`) only decide how it gets there. Nothing
+else picks targets for creatures.
+
+**Draws.** Anything that pulls enemies toward it is a draw. The strongest one
+that affects an enemy wins.
+
+| Draw | Strength | Pulls toward | Lasts | Affects |
+| --- | --- | --- | --- | --- |
+| Challenge | Strongest | The challenger | One round: each enemy's next turn | Hunters within 8 m |
+| Pheromone lure | Middle | The spot where it landed | 3 rounds, not counting the one it is thrown in | Living hunters within 12 m |
+| Fenn's scent | Weakest | The Fenn's zone | Always, while the Fenn stands | Living hunters that rush |
+
+Strengths, durations and distances are data, so they can be tuned and new draws
+can be added.
+
+**Choosing.** An enemy that is hunting and knows where the party is chooses again
+at the start of each round and of its own turn. It takes the first of these that
+applies:
+
+1. **The strongest draw that affects it.** Between two of the same kind, the newest
+   Challenge wins, and otherwise the nearest lure or Fenn.
+2. **Its last challenger,** if that character is still standing. When a Challenge ends
+   and nothing else draws the enemy, it stays on the challenger.
+3. **Its current target,** if it can still attack it.
+4. **Its usual choice:** a random character it can attack. Without a ranged attack it
+   only picks from the nearest zone.
+
+Because it always chooses again, an enemy whose Challenge ends while a lure or a
+Fenn is active goes to that instead, and forgets the challenger. The same happens
+when a lure runs out near a Fenn.
+
+**Acting on it**
+
+- An enemy walks round the formation to reach its target's zone. If something
+  blocks the way, it gets as close as it can.
+- If it can't attack a draw or its last challenger this turn, it attacks someone it
+  can reach, and keeps going for the same target next turn.
+- An enemy drawn to a lure goes to that spot and stays there. It attacks only
+  characters it can reach from there, so a lure thrown close is worth less.
+- Enemies that are searching or going home ignore scent and lures.
+
+**What the module gives back** is the target (a character, a zone or a spot) and
+the reason, such as "challenged" or "lure". Movement and attacks use the target.
+The labels shown while testing use the reason. The Avel's predictions ask the same
+module, so they can't drift away from what enemies really do.
+
 ## Creatures
 
 Creatures take up space and can't overlap, so narrow places bunch them up.
@@ -249,9 +301,6 @@ to show it for another kind that has a limit, or remove it to hide it.
 - Character abilities that prevent ambushes.
 - Ground that makes you louder or quieter, and other stealth rules. They belong
   in `core/senses.gd`.
-- An order of priority for who enemies go for, so that effects that draw them can
-  override each other. From strongest: Challenge, a lure thrown by a Fenn, a
-  Fenn's own scent, then the creature's usual choice.
 - Friendly fire as part of the difficulty setting.
 - Creatures that spread out to avoid area damage.
 - Races, classes and skills.
