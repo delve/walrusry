@@ -249,6 +249,9 @@ to show it for another kind that has a limit, or remove it to hide it.
 - Character abilities that prevent ambushes.
 - Ground that makes you louder or quieter, and other stealth rules. They belong
   in `core/senses.gd`.
+- An order of priority for who enemies go for, so that effects that draw them can
+  override each other. From strongest: Challenge, a lure thrown by a Fenn, a
+  Fenn's own scent, then the creature's usual choice.
 - Friendly fire as part of the difficulty setting.
 - Creatures that spread out to avoid area damage.
 - Races, classes and skills.
