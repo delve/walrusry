@@ -575,6 +575,9 @@ func _place_bodies(delta: float) -> void:
 			label.text = "%d%s" % [ceili(c.hp), state]
 			if c == hovered:
 				label.text = "%s %d/%d%s" % [c.name, ceili(c.hp), c.max_hp, state]
+				var goes_for := battle.targeting.describe(c)
+				if goes_for != "":
+					label.text += "\nGoes for: " + goes_for
 			if c.show_leash:
 				label.text += "\n%.0f/%.0f m" % [c.pos.distance_to(c.home), c.pursuit.leash]
 			label.render_priority = 1 if c == hovered else 0

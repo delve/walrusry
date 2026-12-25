@@ -23,6 +23,8 @@ var invisible: bool
 ## Multiplies how far away it hears the party.
 var hearing: float
 var ability: Dictionary
+## Machines smell nothing, so scents and lures don't draw them.
+var living: bool
 var ability_wait := 0
 var state := State.IDLE
 var home: Vector2
@@ -47,6 +49,12 @@ var moving := false
 var seen_ago := Senses.NEVER
 var heard_ago := Senses.NEVER
 var path: Array[Vector2] = []
+## Set by Targeting: what pulls it, whom it attacks, the challenges that count on
+## its next turn and the stamp of the newest draw it has weighed up.
+var draw: Targeting.Draw
+var target: Member
+var challenges: Array[Targeting.Draw] = []
+var newest_draw := 0
 
 
 func _init(p_kind: String, placement: Dictionary, p_group: String, data: GameData) -> void:
@@ -67,6 +75,7 @@ func _init(p_kind: String, placement: Dictionary, p_group: String, data: GameDat
 	invisible = stats.get("invisible", false)
 	hearing = stats.get("hearing", 1.0)
 	ability = stats.get("ability", {})
+	living = stats.get("living", true)
 	pos = Vector2(placement.pos[0], placement.pos[1])
 	facing = deg_to_rad(placement.facing_degrees)
 	home = pos

@@ -7,7 +7,8 @@ here in the same commit. Numbers are starting points for tuning. They live in
 **Contents:** [Time](#time) · [Moving](#moving) · [Formation](#formation-and-facing) ·
 [Range](#range) · [Attacks](#attacks) · [Cover](#cover) · [Powers](#powers) ·
 [Sight and sound](#sight-and-sound) · [Starting and ending combat](#starting-and-ending-combat) ·
-[Ambushes](#ambushes) · [Creatures](#creatures) · [Later](#set-aside-for-later)
+[Ambushes](#ambushes) · [Target acquisition](#target-acquisition) ·
+[Creatures](#creatures) · [Later](#set-aside-for-later)
 
 ## Time
 
@@ -186,6 +187,59 @@ In an ambush the fastest half of the hunting enemies (`ambush_share`), rounded
 up, each take a free turn before round 1. At least three do (`ambush_minimum`),
 or all of them if there are fewer. Nobody in the party can act or move until the
 free turns are over.
+
+## Target acquisition
+
+One module, `core/targeting.gd`, decides who or what each enemy goes for. The
+behaviours below (`rush`, `flank`, `shoot`) only decide how it gets there. Nothing
+else picks targets for creatures.
+
+**Draws.** Anything that pulls enemies toward it is a draw. The strongest one
+that affects an enemy wins.
+
+| Draw | Strength | Pulls toward | Lasts | Affects |
+| --- | --- | --- | --- | --- |
+| Challenge | Strongest | The challenger | One round: each enemy's next turn | Hunters within 8 m when it is made |
+| Pheromone lure | Middle | The spot where it landed | 3 rounds, not counting the one it is thrown in | Living hunters within 12 m |
+| Scent | Weakest | The zone of whoever has it | Always, while that character stands | Living hunters that rush |
+
+Strengths, durations and distances are under `draws` in `data/rules.json`. Nothing
+in the game makes a draw yet: Challenge comes with the classes, and lures and
+scent with the Fenn. Creatures count as living unless `living` is false.
+
+**Choosing.** An enemy that is hunting and knows where the party is looks again
+at the start of each round and of its own turn. It takes the first of these that
+applies:
+
+1. **The strongest draw that affects it.** Of several equally strong ones it goes
+   for the closest, and stays with it. It only compares them again when a new one
+   appears or the one it chose is gone.
+2. **Its last challenger,** if that character is still standing. When a Challenge ends
+   and nothing else draws the enemy, it stays on the challenger.
+3. **Its current target,** as long as it can still attack it. So it only changes when
+   the target goes down or gets out of reach, or when a draw takes over.
+4. **Its usual choice:** a random character it can attack. Without a ranged attack it
+   only picks from the nearest zone.
+
+An enemy whose Challenge ends while a lure or a scent is active goes to that
+instead, and forgets the challenger. The same happens when a lure runs out near
+someone with a scent.
+
+**Acting on it**
+
+- An enemy walks round the formation to reach its target's zone. If something
+  blocks the way, it gets as close as it can.
+- If it can't attack a draw or its last challenger this turn, it attacks someone it
+  can reach, and keeps going for the same target next turn.
+- An enemy drawn to a lure goes to that spot and stays there. It drops its old
+  target, attacks the closest character in range from there, even if it is a
+  ranged enemy, and then keeps to that one. A lure thrown far away keeps enemies
+  that fight up close off you, but not ranged ones.
+- Enemies that are searching or going home ignore draws.
+
+**What the module gives back** is the target and what draws the enemy, if
+anything. While the rules are being tested, pointing at an enemy shows both.
+Anything that predicts enemies, such as the Avel, should ask the same module.
 
 ## Creatures
 
