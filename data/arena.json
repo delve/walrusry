@@ -3,7 +3,7 @@
   "rooms": [
     {
       "name": "Hub",
-      "hint": "Step onto a teleporter to enter its room. Rooms are separate places: nothing in one can see, hear, smell or follow you into another.",
+      "hint": "Step onto a teleporter to enter its room. Rooms are separate places: nothing in one can see, hear, smell or follow you into another. Coming back here resets all of them, and your party.",
       "size": [42, 14],
       "teleporters": [
         {"to": "Sneaking", "pos": [8, 2], "facing_degrees": 180},

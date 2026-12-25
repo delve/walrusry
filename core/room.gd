@@ -48,8 +48,9 @@ func _init(room: Dictionary, data: GameData) -> void:
 		teleporters.append(teleporter)
 
 
+## Had creatures, and all of them are down.
 func is_clear() -> bool:
-	return not creatures.any(func(c: Creature) -> bool: return c.is_up())
+	return not creatures.is_empty() and not creatures.any(func(c: Creature) -> bool: return c.is_up())
 
 
 func teleporter_at(place: Vector2) -> Teleporter:

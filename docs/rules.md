@@ -55,9 +55,10 @@ here in the same commit. Numbers are starting points for tuning. They live in
   step off a teleporter and back on to use it again.
 - Teleporters only work while exploring, so they are no way out of a fight. They
   do shake off hunters who haven't caught up yet.
-- When the party leaves a room, its creatures go back to their posts, healed and
-  unaware. Those that are down stay down until all rooms are reset.
-- Clearing a room ends the fight. Clearing all of them wins.
+- Going back to the hub is a full reset, the same as "Reset all rooms". Every
+  creature is alive and at its post, and the party is unhurt, rested, free of
+  effects and in its starting formation.
+- Clearing a room ends the fight at once.
 
 ## Formation and facing
 

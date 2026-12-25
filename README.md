@@ -39,7 +39,7 @@ you do in one reaches another.
 Each room is 60 x 60 m. Except on the practice range, you arrive at least 28 m from
 the nearest enemy. That leaves space to walk in and out of ranges as long as 20 m.
 
-"Reset all rooms" puts everything back. `data/arena.json` holds the rooms.
+Coming back to the hub resets every room and your party, as "Reset all rooms" does. `data/arena.json` holds the rooms.
 
 ## Code
 

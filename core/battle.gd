@@ -15,7 +15,6 @@ enum Mode {
 	ORDERS,  ## Clock stopped, waiting for orders.
 	RESOLVE,  ## Turns are playing out.
 	STEER,  ## The party's own turn: the player walks it, untimed.
-	WON,
 	LOST,
 }
 
@@ -81,8 +80,7 @@ func _init(p_data: GameData, p_seed := 0) -> void:
 		party.members.append(Member.new(stats, data))
 	senses = Senses.new(party, terrain, rules)
 	targeting = Targeting.new(party, rules, rng, _can_strike)
-	for stats: Dictionary in data.arena.rooms:
-		rooms.append(Room.new(stats, data))
+	_build_rooms()
 	var start: Dictionary = data.arena.start
 	_go_to(find_room(start.room), Vector2(start.pos[0], start.pos[1]), deg_to_rad(start.facing_degrees))
 
@@ -97,20 +95,35 @@ func find_room(room_name: String) -> Room:
 	return null
 
 
-## Takes the party to a room, out of the teleporter that leads back to where it was.
+func _build_rooms() -> void:
+	rooms.clear()
+	for stats: Dictionary in data.arena.rooms:
+		rooms.append(Room.new(stats, data))
+
+
+## Takes the party to a room, out of the teleporter that leads back to where it
+## was. Going back to the room where the game starts resets everything.
 func enter_room(room_name: String) -> void:
+	if room_name == data.arena.start.room:
+		_reset()
 	var next := find_room(room_name)
 	var way_in := next.way_from(room)
 	_go_to(next, way_in.arrival(), way_in.facing)
 	entered_room.emit()
 
 
-## From here on only this room is played. The creatures left behind are back at
-## their posts when the party returns. Those that are down stay down.
+## Every room and the party are as they were at the start.
+func _reset() -> void:
+	_build_rooms()
+	rolling = false
+	party.deafened = 0.0
+	party.revealing = 0.0
+	for m in party.members:
+		m.reset()
+
+
+## From here on only this room is played.
 func _go_to(next: Room, place: Vector2, facing: float) -> void:
-	for c in living_creatures():
-		targeting.forget(c)
-		c.back_to_post()
 	_trails.clear()
 	targeting.lures.clear()
 	for m in party.members:
@@ -670,9 +683,8 @@ func _tick_resolve(delta: float) -> void:
 		mode = Mode.LOST
 		logged.emit("The party is down.")
 		return
-	if rooms.all(func(r: Room) -> bool: return r.is_clear()):
-		mode = Mode.WON
-		logged.emit("The arena is clear.")
+	if room.is_clear():
+		_end_combat()
 		return
 	for m in _waiting:
 		if not m.is_up():
@@ -707,21 +719,28 @@ func _end_round() -> void:
 	_waiting.clear()
 	_notice_all()
 	if _is_over():
-		mode = Mode.EXPLORE
-		_standing_on = room.teleporter_at(party.pos)
-		targeting.lures.clear()
-		for m in party.members:
-			m.defending = false
-			m.gone = false
-			m.forfeited = false
-			m.hp = maxf(m.hp, 1.0)
-			if m.order.type != "attack":
-				m.order = {type = "attack", target = null}
-		logged.emit("Nothing is hunting you. Combat ends.")
-		_calm_start = false
+		_end_combat()
 		return
 	_player_started = false
 	_begin_round()
+
+
+func _end_combat() -> void:
+	logged.emit("The room is clear." if room.is_clear() else "Nothing is hunting you. Combat ends.")
+	_waiting.clear()
+	queue.clear()
+	_player_started = false
+	_calm_start = false
+	mode = Mode.EXPLORE
+	_standing_on = room.teleporter_at(party.pos)
+	targeting.lures.clear()
+	for m in party.members:
+		m.defending = false
+		m.gone = false
+		m.forfeited = false
+		m.hp = maxf(m.hp, 1.0)
+		if m.order.type != "attack":
+			m.order = {type = "attack", target = null}
 
 
 ## Combat ends when no enemy is left in it, or once all of them have been going

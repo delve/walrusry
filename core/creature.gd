@@ -84,21 +84,6 @@ func _init(p_kind: String, placement: Dictionary, p_group: String, data: GameDat
 		patrol.append(Vector2(p[0], p[1]))
 
 
-## As it was at the start, rested and unaware of the party.
-func back_to_post() -> void:
-	state = State.IDLE
-	hp = max_hp
-	pos = home
-	facing = home_facing
-	path.clear()
-	patrol_index = 0
-	trail_stamp = 0
-	rounds_lost = 0
-	moving = false
-	seen_ago = Senses.NEVER
-	heard_ago = Senses.NEVER
-
-
 ## Half as loud when it isn't hunting.
 func loudness() -> float:
 	return noise if state == State.AWARE else noise * 0.5

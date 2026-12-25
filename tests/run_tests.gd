@@ -818,16 +818,24 @@ func test_teleporters() -> void:
 	check(arrivals[0] == 1, "the party stays there")
 	b.creatures[0].hp = 0
 	b._make_aware(b.creatures[1])
-	b.creatures[1].hp = 5
 	b.creatures[1].pos = Vector2(5, 5)
-	b.party.members[0].order = {type = "attack", target = b.creatures[1]}
+	var brask := b.party.members[0]
+	var dov := member(b, "Dov")
+	brask.order = {type = "attack", target = b.creatures[1]}
+	brask.hp = 5
+	brask.zone = "rear"
+	dov.energy = 0
+	b.party.deafened = 20
+	b.party.revealing = 20
 	step_on.call()
 	check(b.room.name == "Hub" and b.party.pos.distance_to(Vector2(8, 5)) < 0.1, "and comes back out where it went in")
-	check(b.party.members[0].order.target == null, "nobody aims at a creature in another room")
+	check(brask.order.target == null, "nobody aims at a creature in another room")
+	check(brask.hp == brask.max_hp and dov.energy == dov.max_energy and brask.zone == "front", "coming back restores the party")
+	check(b.party.deafened == 0 and b.party.revealing == 0, "and ends its effects")
 	step_on.call()
-	var c := b.creatures[1]
-	check(not b.creatures[0].is_up(), "those who are down stay down")
-	check(c.pos == c.home and c.hp == c.max_hp and c.state == Creature.State.IDLE, "the others are back at their posts")
+	check(b.creatures.size() == 3 and b.creatures.all(func(c: Creature) -> bool:
+			return c.pos == c.home and c.hp == c.max_hp and c.state == Creature.State.IDLE),
+			"everyone in the room is back, the dead included")
 	b.start_combat()
 	b.party.pos = b.room.teleporters[0].pos
 	for i in 5:
@@ -837,22 +845,13 @@ func test_teleporters() -> void:
 	check(b.mode == Battle.Mode.EXPLORE and b.room.name == "Sneaking", "a fight on a pad doesn't set it off, nor does its end")
 
 
-## Clearing one room isn't the end while others still have creatures.
 func test_clearing_a_room() -> void:
 	var b := in_room("Apex", 1)
 	b.start_combat()
-	b.creatures[0].hp = 0
-	for i in 3:
-		b.confirm_orders()
-		run(b)
-	check(b.mode == Battle.Mode.EXPLORE, "clearing a room ends the fight")
-	for room in b.rooms:
-		for c in room.creatures:
-			c.hp = 0
-	b.start_combat()
 	b.confirm_orders()
+	b.creatures[0].hp = 0
 	run(b)
-	check(b.mode == Battle.Mode.WON, "clearing them all wins")
+	check(b.mode == Battle.Mode.EXPLORE and b.round_number == 1, "clearing a room ends the fight at once")
 
 
 ## Whatever is loud, smelly or alarming in one room stays there, at any range.
@@ -983,7 +982,7 @@ func test_bodies_never_overlap() -> void:
 			elif b.mode == Battle.Mode.STEER:
 				b.steer(Vector2(0, -1), 0.3, true, 0.5)
 				b.end_party_move()
-			elif b.mode in [Battle.Mode.WON, Battle.Mode.LOST]:
+			elif b.mode == Battle.Mode.LOST:
 				break
 			var alive := b.living_creatures()
 			for j in alive.size():

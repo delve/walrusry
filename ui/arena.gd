@@ -198,7 +198,7 @@ func _key(key: Key) -> void:
 		KEY_BRACKETRIGHT: battle.set_movers(battle.movers + 1)
 		KEY_ESCAPE: aiming = ""
 		KEY_BACKSPACE:
-			if battle.mode in [Battle.Mode.WON, Battle.Mode.LOST]:
+			if battle.mode == Battle.Mode.LOST:
 				restart()
 
 
