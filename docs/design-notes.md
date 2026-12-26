@@ -92,6 +92,9 @@ enemies up.
 To stop grinding, use only counts against enemies that are hunting the party, and
 there is a limit on how much a skill can gain that way in one fight.
 
+Skills belong to the character rather than the class, which leaves room for
+changing class later.
+
 **Turned down:**
 
 - Points only.
