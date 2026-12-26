@@ -7,13 +7,14 @@ signal logged(text: String)
 ## kind is "hit", "miss", "shot", "blast", "cone", "line", "heal", "notice",
 ## "shriek" or "reveal".
 signal effect(kind: String, info: Dictionary)
+## The party came out of a teleporter, so everything around it is different.
+signal entered_room
 
 enum Mode {
 	EXPLORE,  ## Real time.
 	ORDERS,  ## Clock stopped, waiting for orders.
 	RESOLVE,  ## Turns are playing out.
 	STEER,  ## The party's own turn: the player walks it, untimed.
-	WON,
 	LOST,
 }
 
@@ -27,13 +28,14 @@ const THINK_SECONDS := 0.4
 
 var data: GameData
 var rules: Dictionary
+## The room the party is in, with its walls and creatures.
+var room: Room
 var terrain: Terrain
+var creatures: Array[Creature] = []
+var rooms: Array[Room] = []
 var senses: Senses
 var targeting: Targeting
-## Named areas of the map with a hint each: {name, hint, area}.
-var rooms: Array[Dictionary] = []
 var party := Party.new()
-var creatures: Array[Creature] = []
 var mode := Mode.EXPLORE
 var round_number := 0
 ## Rounds follow each other without stopping for orders.
@@ -62,6 +64,7 @@ var _busy := 0.0
 var _acting: Creature
 var _allowance := 0.0
 var _player_started := false
+var _standing_on: Room.Teleporter
 
 
 func _init(p_data: GameData, p_seed := 0) -> void:
@@ -71,42 +74,78 @@ func _init(p_data: GameData, p_seed := 0) -> void:
 		rng.randomize()
 	else:
 		rng.seed = p_seed
-	var arena := data.arena
-	terrain = Terrain.new(Vector2(arena.size[0], arena.size[1]), arena.boxes)
-	party.pos = Vector2(arena.start.pos[0], arena.start.pos[1])
-	party.facing = deg_to_rad(arena.start.facing_degrees)
 	party.radius = rules.party_radius
 	party.footprint = rules.party_footprint
-	party.terrain = terrain
 	for stats: Dictionary in data.party:
 		party.members.append(Member.new(stats, data))
 	senses = Senses.new(party, terrain, rules)
 	targeting = Targeting.new(party, rules, rng, _can_strike)
-	for group: Dictionary in arena.get("groups", []):
-		_place_creatures(group.creatures, group.name, Vector2.ZERO)
-	for room: Dictionary in arena.get("rooms", []):
-		_add_room(room)
+	_build_rooms()
+	var start: Dictionary = data.arena.start
+	_go_to(find_room(start.room), Vector2(start.pos[0], start.pos[1]), deg_to_rad(start.facing_degrees))
 
 
-## Everything inside a room is placed relative to the room's corner.
-func _add_room(room: Dictionary) -> void:
-	var origin := Vector2(room.origin[0], room.origin[1])
-	var area := Rect2(origin, Vector2(room.size[0], room.size[1]))
-	rooms.append({name = room.name, hint = room.hint, area = area})
-	for b: Dictionary in room.boxes:
-		var r: Array = b.rect
-		terrain.add_box(AABB(Vector3(origin.x + r[0], 0, origin.y + r[1]), Vector3(r[2], b.height, r[3])))
-	_place_creatures(room.creatures, room.name, origin)
+# --- Rooms -------------------------------------------------------------------
 
 
-func _place_creatures(placements: Array, group: String, origin: Vector2) -> void:
-	for placement: Dictionary in placements:
-		var c := Creature.new(placement.kind, placement, group, data)
-		c.pos += origin
-		c.home += origin
-		for i in c.patrol.size():
-			c.patrol[i] += origin
-		creatures.append(c)
+func find_room(room_name: String) -> Room:
+	for other in rooms:
+		if other.name == room_name:
+			return other
+	return null
+
+
+func _build_rooms() -> void:
+	rooms.clear()
+	for stats: Dictionary in data.arena.rooms:
+		rooms.append(Room.new(stats, data))
+
+
+## Takes the party to a room, out of the teleporter that leads back to where it
+## was. Going back to the room where the game starts resets everything.
+func enter_room(room_name: String) -> void:
+	if room_name == data.arena.start.room:
+		_reset()
+	var next := find_room(room_name)
+	var way_in := next.way_from(room)
+	_go_to(next, way_in.arrival(), way_in.facing)
+	entered_room.emit()
+
+
+## Every room and the party are as they were at the start.
+func _reset() -> void:
+	_build_rooms()
+	rolling = false
+	party.deafened = 0.0
+	party.revealing = 0.0
+	for m in party.members:
+		m.reset()
+
+
+## From here on only this room is played.
+func _go_to(next: Room, place: Vector2, facing: float) -> void:
+	_trails.clear()
+	targeting.lures.clear()
+	for m in party.members:
+		m.order = {type = "attack", target = null}
+	room = next
+	terrain = room.terrain
+	creatures = room.creatures
+	party.terrain = terrain
+	senses.terrain = terrain
+	party.pos = place
+	party.facing = facing
+	party.noise = rules.noise.still
+	_standing_on = room.teleporter_at(place)
+
+
+## A teleporter works when the party steps onto it, not while it stands there.
+func _use_teleporters() -> void:
+	var under := room.teleporter_at(party.pos)
+	if under != null and under != _standing_on:
+		enter_room(under.to)
+	else:
+		_standing_on = under
 
 
 func in_combat() -> bool:
@@ -346,6 +385,7 @@ func _tick_explore(delta: float) -> void:
 		m.hp = minf(m.max_hp, m.hp + m.max_hp * float(rules.party_recovery_per_second) * delta)
 		m.energy = minf(m.max_energy, m.energy + m.max_energy * float(rules.party_recovery_per_second) * delta)
 	party.pass_time(delta)
+	_use_teleporters()
 	for c in living_creatures():
 		c.moving = false
 		_wander(c, delta)
@@ -643,9 +683,8 @@ func _tick_resolve(delta: float) -> void:
 		mode = Mode.LOST
 		logged.emit("The party is down.")
 		return
-	if living_creatures().is_empty():
-		mode = Mode.WON
-		logged.emit("The arena is clear.")
+	if room.is_clear():
+		_end_combat()
 		return
 	for m in _waiting:
 		if not m.is_up():
@@ -680,20 +719,28 @@ func _end_round() -> void:
 	_waiting.clear()
 	_notice_all()
 	if _is_over():
-		mode = Mode.EXPLORE
-		targeting.lures.clear()
-		for m in party.members:
-			m.defending = false
-			m.gone = false
-			m.forfeited = false
-			m.hp = maxf(m.hp, 1.0)
-			if m.order.type != "attack":
-				m.order = {type = "attack", target = null}
-		logged.emit("Nothing is hunting you. Combat ends.")
-		_calm_start = false
+		_end_combat()
 		return
 	_player_started = false
 	_begin_round()
+
+
+func _end_combat() -> void:
+	logged.emit("The room is clear." if room.is_clear() else "Nothing is hunting you. Combat ends.")
+	_waiting.clear()
+	queue.clear()
+	_player_started = false
+	_calm_start = false
+	mode = Mode.EXPLORE
+	_standing_on = room.teleporter_at(party.pos)
+	targeting.lures.clear()
+	for m in party.members:
+		m.defending = false
+		m.gone = false
+		m.forfeited = false
+		m.hp = maxf(m.hp, 1.0)
+		if m.order.type != "attack":
+			m.order = {type = "attack", target = null}
 
 
 ## Combat ends when no enemy is left in it, or once all of them have been going

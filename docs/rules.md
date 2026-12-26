@@ -4,7 +4,7 @@ This is the reference for how the game plays. When a rule changes, change it
 here in the same commit. Numbers are starting points for tuning. They live in
 `data/`, mostly in `data/rules.json`, under the names shown in `code style`.
 
-**Contents:** [Time](#time) · [Moving](#moving) · [Formation](#formation-and-facing) ·
+**Contents:** [Time](#time) · [Moving](#moving) · [Rooms](#rooms-and-teleporters) · [Formation](#formation-and-facing) ·
 [Range](#range) · [Attacks](#attacks) · [Cover](#cover) · [Powers](#powers) ·
 [Sight and sound](#sight-and-sound) · [Starting and ending combat](#starting-and-ending-combat) ·
 [Ambushes](#ambushes) · [Target acquisition](#target-acquisition) ·
@@ -46,6 +46,20 @@ here in the same commit. Numbers are starting points for tuning. They live in
   the characters whose turns weren't needed get them back.
 - In rolling combat you steer live, and characters lose turns as the distance
   adds up. There is no separate move, so characters may already have acted.
+
+## Rooms and teleporters
+
+- Each test room is a separate place with its own walls and creatures. Only the
+  room the party is in is played. Sight, sound, calls for help, lures and scents
+  never reach another room, whatever their range.
+- Stepping onto a teleporter takes the party to another room at once. It has to
+  step off a teleporter and back on to use it again.
+- Teleporters only work while exploring, so they are no way out of a fight. They
+  do shake off hunters who haven't caught up yet.
+- Going back to the hub is a full reset, the same as "Reset all rooms". Every
+  creature is alive and at its post, and the party is unhurt, rested, free of
+  effects and in its starting formation.
+- Clearing a room ends the fight at once.
 
 ## Formation and facing
 

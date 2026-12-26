@@ -8,6 +8,7 @@ extends Combatant
 ##   {type="zone", zone=String}
 var order: Dictionary = {type = "attack", target = null}
 var zone: String
+var start_zone: String
 var energy: float
 var max_energy: float
 var powers: Array
@@ -20,8 +21,15 @@ var forfeited := false
 
 func _init(stats: Dictionary, data: GameData) -> void:
 	load_stats(stats, data)
-	zone = stats.zone
+	start_zone = stats.zone
 	max_energy = stats.energy
-	energy = max_energy
 	powers = stats.powers
 	scented = stats.get("scented", false)
+	reset()
+
+
+## Unhurt, rested and back in the zone where they started.
+func reset() -> void:
+	hp = max_hp
+	energy = max_energy
+	zone = start_zone

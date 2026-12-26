@@ -29,9 +29,16 @@ func check(ok: bool, what: String) -> void:
 func field(boxes: Array = [], creatures: Array = []) -> Battle:
 	var data := GameData.new()
 	data.arena = {
-		size = [40, 40], start = {pos = [20, 20], facing_degrees = 0}, boxes = boxes,
-		groups = [{name = "test", creatures = creatures}]}
+		start = {room = "test", pos = [20, 20], facing_degrees = 0},
+		rooms = [{name = "test", size = [40, 40], boxes = boxes, creatures = creatures}]}
 	return Battle.new(data, 7)
+
+
+## The real arena, with the party in one of its rooms.
+func in_room(room_name: String, battle_seed: int) -> Battle:
+	var b := Battle.new(GameData.new(), battle_seed)
+	b.enter_room(room_name)
+	return b
 
 
 func foe(kind: String, x: float, y: float, facing := 180.0) -> Dictionary:
@@ -427,25 +434,25 @@ func test_guards_turn_back_together() -> void:
 	check(states.call().all(func(s: int) -> bool: return s == Creature.State.RETURNING), "then all leave at once")
 
 
-## Back away down the hall in front of the guards, then stand and fight well past
-## their leash: none of them may walk out on it.
+## Back away from the guards step by step, letting them catch up, then fight on
+## well past their leash: none of them may walk out on it.
 func test_guards_finish_a_fight() -> void:
 	for battle_seed in range(1, 9):
-		var b := Battle.new(GameData.new(), battle_seed)
-		b.party.pos = Vector2(74, 20.5)
-		b.party.facing = PI / 2
-		var guards := b.creatures.filter(func(c: Creature) -> bool: return c.group == "Guards")
+		var b := in_room("Guards", battle_seed)
+		b.party.pos = Vector2(30, 23)
+		b.party.facing = 0
+		var guards := b.creatures
 		for c: Creature in guards:
 			b._make_aware(c)
 		b.start_combat()
-		var stand := Vector2(44, 22.5)
+		var stand := Vector2(30, 52)
 		var left := 0
 		var farthest := 0.0
-		for i in 12:
+		for i in 22:
 			for m in b.party.members:
 				m.order = {type = "defend"}
 				m.hp = m.max_hp
-			b.set_movers(4 if b.party.pos.distance_to(stand) > 1 else 0)
+			b.set_movers(2 if i % 2 == 0 and i > 1 and b.party.pos.distance_to(stand) > 1 else 0)
 			b.confirm_orders()
 			run(b)
 			if b.mode == Battle.Mode.STEER:
@@ -491,13 +498,12 @@ func test_a_lured_pack_follows() -> void:
 	for turn_based: bool in [false, true]:
 		var followed := 0
 		for battle_seed in range(1, 9):
-			var b := Battle.new(GameData.new(), battle_seed)
-			b.party.pos = Vector2(42, 12)
+			var b := in_room("Luring", battle_seed)
+			b.party.pos = Vector2(30, 22)
 			b.party.facing = 0.0 if turn_based else PI
 			for c in b.creatures:
-				if c.group == "Luring":
-					b._make_aware(c)
-			var route: Array[Vector2] = [Vector2(42, 21), Vector2(52, 22.5)]
+				b._make_aware(c)
+			var route: Array[Vector2] = [Vector2(30, 31), Vector2(40, 32.5)]
 			var best := 0
 			var waited := 0
 			for i in 20000:
@@ -517,7 +523,7 @@ func test_a_lured_pack_follows() -> void:
 						for m in b.party.members:
 							m.order = {type = "defend"}
 							m.hp = m.max_hp
-						var arrived := b.party.pos.distance_to(Vector2(52, 22.5)) < 1
+						var arrived := b.party.pos.distance_to(Vector2(40, 32.5)) < 1
 						b.set_movers(0 if arrived else 8)
 						b.confirm_orders()
 						if waited > 7:
@@ -525,7 +531,7 @@ func test_a_lured_pack_follows() -> void:
 					_:
 						b.tick(0.05)
 				best = maxi(best, b.creatures.filter(func(c: Creature) -> bool:
-						return c.group == "Luring" and c.pos.y > 19).size())
+						return c.pos.y > 29).size())
 			followed += best
 			print("  %s seed %d: %d of 6 came out" % ["turns" if turn_based else "real time", battle_seed, best])
 		check(followed >= 8 * 5, "nearly the whole pack follows (%d of 48)" % followed)
@@ -737,39 +743,138 @@ func test_shriek() -> void:
 
 
 func test_fast_line_checks_match_slow_ones() -> void:
-	var t := Battle.new(GameData.new(), 1).terrain
+	var b := Battle.new(GameData.new(), 1)
 	var random := RandomNumberGenerator.new()
 	random.seed = 5
 	var wrong := 0
 	for i in 20000:
-		var from := Vector3(random.randf_range(0.1, 83.9), 1.5, random.randf_range(0.1, 44.9))
+		var t := b.rooms[i % b.rooms.size()].terrain
+		var from := Vector3(random.randf_range(0.1, t.size.x - 0.1), 1.5, random.randf_range(0.1, t.size.y - 0.1))
 		var to := from + Vector3(random.randf_range(-25, 25), random.randf_range(-1.2, 0.2), random.randf_range(-25, 25))
-		var slow := not t.boxes.any(func(b: AABB) -> bool: return b.intersects_segment(from, to) != null)
+		var slow := not t.boxes.any(func(box: AABB) -> bool: return box.intersects_segment(from, to) != null)
 		if slow != t.line_clear(from, to):
 			wrong += 1
 	check(wrong == 0, "%d of 20000 lines differ" % wrong)
 
 
-## Every room must be playable: nobody starts in a wall, groups don't notice
-## someone walking the hall, and each can be reached.
+## How far away a Fenn trained to hide its smell will be noticed.
+const TRAINED_SCENT := 20.0
+
+
+## Every room must be playable: nobody starts in a wall, everyone can be reached,
+## and nobody notices the party as it arrives.
 func test_rooms() -> void:
-	var b := Battle.new(GameData.new(), 1)
-	check(b.rooms.size() == 10, "ten rooms")
-	for c in b.creatures:
-		check(not b.terrain.hits_circle(c.pos, c.radius), "%s in %s starts clear of walls" % [c.name, c.group])
-	for room in b.rooms:
-		var middle: Vector2 = room.area.get_center()
-		var door := Vector2(middle.x, 19.5 if middle.y < 22 else 25.5)
-		var foes := b.creatures.filter(func(c: Creature) -> bool: return c.group == room.name)
-		for c: Creature in foes:
-			var path := b.terrain.find_path(door, c.pos, 0.9 if c.kind == "apex" else 0.5)
-			check(not path.is_empty() and path[-1].distance_to(c.pos) < 0.1, "%s in %s can reach the hall" % [c.name, c.group])
-	b.party.pos = Vector2(1.5, 22.5)
-	for i in 2000:
-		if b.party.pos.x < 82:
-			b.steer(Vector2(0, 1), 0, false, 0.05)
+	var hub := Battle.new(GameData.new(), 1)
+	check(hub.room.name == "Hub" and hub.rooms.size() == 11, "a hub and ten rooms")
+	check(hub.creatures.is_empty(), "nothing lives in the hub")
+	check(hub.room.teleporters.size() == 10, "it leads to all ten")
+	for teleporter in hub.room.teleporters:
+		var b := in_room(teleporter.to, 1)
+		check(b.room.name == teleporter.to, "%s can be entered" % teleporter.to)
+		check(b.room.way_from(hub.room).to == "Hub", "%s leads back to the hub" % b.room.name)
+		for c in b.creatures:
+			var who := "%s in %s" % [c.name, b.room.name]
+			check(not b.terrain.hits_circle(c.pos, c.radius), "%s starts clear of walls" % who)
+			var path := b.terrain.find_path(b.party.pos, c.pos, c.radius)
+			check(not path.is_empty() and path[-1].distance_to(c.pos) < 0.1, "%s can be reached" % who)
+		for i in 200:
 			b.tick(0.05)
-	check(b.mode == Battle.Mode.EXPLORE and not b._any_hunting(), "walking down the hall wakes nobody")
+		check(b.mode == Battle.Mode.EXPLORE and not b._any_hunting(), "arriving in %s wakes nobody" % b.room.name)
+
+
+## Rooms leave space to come from well outside a trained Fenn's scent, cross into
+## it on foot, and go past beyond its edge.
+func test_rooms_are_big_enough_for_scent() -> void:
+	for room in Battle.new(GameData.new(), 1).rooms:
+		if room.creatures.all(func(c: Creature) -> bool: return c.is_dummy()):
+			continue
+		var gap := func(place: Vector2) -> float:
+			return room.creatures.map(func(c: Creature) -> float: return c.pos.distance_to(place)).min()
+		var arrival: float = gap.call(room.teleporters[0].arrival())
+		check(arrival >= TRAINED_SCENT + 8, "%s: arrives %.0f m from the nearest enemy" % [room.name, arrival])
+		var outside := 0
+		var total := 0
+		for x in range(1, int(room.terrain.size.x)):
+			for y in range(1, int(room.terrain.size.y)):
+				if not room.terrain.hits_circle(Vector2(x, y), 0.4):
+					total += 1
+					outside += 1 if gap.call(Vector2(x, y)) > TRAINED_SCENT else 0
+		var share := float(outside) / total
+		print("  %s: arrives at %.0f m, %.0f%% of the floor is out of scent" % [room.name, arrival, share * 100])
+		check(share > 0.3 and share < 0.8, "%s has plenty of floor on both sides of the edge" % room.name)
+
+
+func test_teleporters() -> void:
+	var b := Battle.new(GameData.new(), 1)
+	var arrivals := [0]
+	b.entered_room.connect(func() -> void: arrivals[0] += 1)
+	var step_on := func() -> void:
+		b.party.pos = b.room.teleporters[0].pos
+		b.tick(0.05)
+	step_on.call()
+	check(b.room.name == "Sneaking" and b.creatures.size() == 3, "stepping on a pad leads to its room")
+	for i in 100:
+		b.tick(0.05)
+	check(arrivals[0] == 1, "the party stays there")
+	b.creatures[0].hp = 0
+	b._make_aware(b.creatures[1])
+	b.creatures[1].pos = Vector2(5, 5)
+	var brask := b.party.members[0]
+	var dov := member(b, "Dov")
+	brask.order = {type = "attack", target = b.creatures[1]}
+	brask.hp = 5
+	brask.zone = "rear"
+	dov.energy = 0
+	b.party.deafened = 20
+	b.party.revealing = 20
+	step_on.call()
+	check(b.room.name == "Hub" and b.party.pos.distance_to(Vector2(8, 5)) < 0.1, "and comes back out where it went in")
+	check(brask.order.target == null, "nobody aims at a creature in another room")
+	check(brask.hp == brask.max_hp and dov.energy == dov.max_energy and brask.zone == "front", "coming back restores the party")
+	check(b.party.deafened == 0 and b.party.revealing == 0, "and ends its effects")
+	step_on.call()
+	check(b.creatures.size() == 3 and b.creatures.all(func(c: Creature) -> bool:
+			return c.pos == c.home and c.hp == c.max_hp and c.state == Creature.State.IDLE),
+			"everyone in the room is back, the dead included")
+	b.start_combat()
+	b.party.pos = b.room.teleporters[0].pos
+	for i in 5:
+		b.confirm_orders()
+		run(b)
+	b.tick(0.05)
+	check(b.mode == Battle.Mode.EXPLORE and b.room.name == "Sneaking", "a fight on a pad doesn't set it off, nor does its end")
+
+
+func test_clearing_a_room() -> void:
+	var b := in_room("Apex", 1)
+	b.start_combat()
+	b.confirm_orders()
+	b.creatures[0].hp = 0
+	run(b)
+	check(b.mode == Battle.Mode.EXPLORE and b.round_number == 1, "clearing a room ends the fight at once")
+
+
+## Whatever is loud, smelly or alarming in one room stays there, at any range.
+func test_nothing_leaves_a_room() -> void:
+	var b := in_room("Luring", 1)
+	b.rules.alert_radius = 1000.0
+	b.rules.draws.lure.radius = 1000.0
+	b.rules.noise.fight = 1000.0
+	b.rules.noise.still = 1000.0
+	member(b, "Wren").scented = true
+	b._notice_all()
+	b.start_combat()
+	for i in 4:
+		b.targeting.throw_lure(Vector2(30, 32))
+		b.party.noise = 1000.0
+		play_round(b)
+	check(b.creatures.all(func(c: Creature) -> bool: return c.draw != null and c.draw.kind == "lure"),
+			"the whole room goes for the lure")
+	for room in b.rooms:
+		if room != b.room:
+			check(room.creatures.all(func(c: Creature) -> bool:
+				return c.state == Creature.State.IDLE and c.draw == null and c.pos == c.home),
+				"%s doesn't notice" % room.name)
 
 
 func test_real_time_hunters_give_up() -> void:
@@ -797,13 +902,13 @@ func test_walls_muffle_sound() -> void:
 
 
 func test_player_can_always_look_back() -> void:
-	var b := Battle.new(GameData.new(), 11)
+	var b := in_room("Cover", 11)
 	var c := b.creatures[0]
 	c.state = Creature.State.AWARE
 	var seen := 0
 	var unfair := 0
 	for i in 20000:
-		c.pos = Vector2(b.rng.randf_range(1, 83), b.rng.randf_range(1, 44))
+		c.pos = Vector2(b.rng.randf_range(10, 50), b.rng.randf_range(8, 48))
 		b.party.pos = c.pos + Vector2.from_angle(b.rng.randf() * TAU) * b.rng.randf_range(2, 17)
 		if b.terrain.hits_circle(c.pos, c.radius) or b.terrain.hits_circle(b.party.pos, 0.4):
 			continue
@@ -862,13 +967,10 @@ func test_apex_never_gives_up() -> void:
 
 func test_bodies_never_overlap() -> void:
 	for battle_seed: int in [1, 2, 3, 4, 5, 6]:
-		var b := Battle.new(GameData.new(), battle_seed)
-		var place: int = [0, 1, 2, 3, 6, 9][battle_seed - 1]
-		var room: Dictionary = b.rooms[place]
-		b.party.pos = Vector2(room.area.get_center().x, 16.0 if place < 5 else 29.0)
+		var b := in_room(["Sneaking", "Cover", "Luring", "Flankers", "Quiet hunters", "Apex"][battle_seed - 1], battle_seed)
+		b.party.pos = Vector2(30, 33.5)
 		for c in b.creatures:
-			if c.group == room.name:
-				b._make_aware(c)
+			b._make_aware(c)
 		b.rolling = battle_seed % 2 == 0
 		var worst := 0.0
 		var in_wall := false
@@ -880,7 +982,7 @@ func test_bodies_never_overlap() -> void:
 			elif b.mode == Battle.Mode.STEER:
 				b.steer(Vector2(0, -1), 0.3, true, 0.5)
 				b.end_party_move()
-			elif b.mode in [Battle.Mode.WON, Battle.Mode.LOST]:
+			elif b.mode == Battle.Mode.LOST:
 				break
 			var alive := b.living_creatures()
 			for j in alive.size():
@@ -898,12 +1000,11 @@ func test_bodies_never_overlap() -> void:
 func test_luring_bunches_the_pack() -> void:
 	var best := 0
 	for battle_seed in range(1, 6):
-		var b := Battle.new(GameData.new(), battle_seed)
-		# In the hall, beside the door of the luring room.
-		b.party.pos = Vector2(46, 22.5)
+		var b := in_room("Luring", battle_seed)
+		# Outside, beside the mouth of the passage.
+		b.party.pos = Vector2(34, 32.5)
 		for c in b.creatures:
-			if c.group == "Luring":
-				b._make_aware(c)
+			b._make_aware(c)
 		for i in 600:
 			if b.mode == Battle.Mode.EXPLORE:
 				b.tick(0.05)
