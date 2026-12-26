@@ -144,6 +144,16 @@ The first three kinds of creature were each made to test part of this:
 Every attack is one percentage roll, and the game shows the chance before you
 confirm.
 
+## Why one-shot protection has a threshold
+
+[One-shot protection](rules.md#decided-not-built-yet) stops at the one-shot
+protection threshold so that staying at low health remains a real risk. Some
+players like high risks, and there should be classes or effects that reward them.
+
+Always use the terms "one-shot protection" and "one-shot protection threshold" for
+this. Spells and equipment may change how it works, so the wording has to stay
+consistent.
+
 ## Keep names generic in the code
 
 The rules and the code use neutral words such as "power", "accuracy" and "armour".
