@@ -335,6 +335,12 @@ move it to its own section above. All numbers must be tunable in `data/`.
 - **Unconscious characters are stable.** They don't get worse by themselves, but
   effects on them continue, so damage over time can still kill them. Healing the
   effect stabilizes them.
+- **Levy act during party moves.** During a party move of any distance, a Levy can
+  make one plain weapon attack or take a simple action, such as using a potion or
+  a thrown weapon. This uses its full turn. The player orders it as the party
+  passes an enemy, and it happens immediately. If the move uses up the Levy's turn
+  and it did nothing during the move, it takes the same limited turn right after
+  the move.
 - **Seeing the invisible.** A Vesh sees invisible creatures. The party then knows
   that one is there, but only the Vesh can target it directly. Area damage still
   hits it.
