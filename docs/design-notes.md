@@ -4,6 +4,18 @@ Why the rules are the way they are. [rules.md](rules.md) says how the game
 plays, and it is right wherever the two differ. The rules are original, inspired
 by Wizardry 8, and don't copy its formulas.
 
+## Principles
+
+- **Ambushes should hurt.**
+- **A race's gimmick supports a way to play.** Different races should invite
+  different actions or styles.
+- **Races needn't be equally good everywhere.** Not every one has to be equally
+  playable in every style or situation.
+- **Nothing relies on hitting your own party.** Friendly fire is a risk to manage,
+  never a tactic that a race or class is built on.
+- **Maps are large.** A playable map is usually much larger than 50 m, so judge
+  sight, hearing, scent and lure distances against that.
+
 ## Four choices that shape combat
 
 Delve made these on 2026-12-23, before the first version was built.

@@ -8,7 +8,8 @@ here in the same commit. Numbers are starting points for tuning. They live in
 [Range](#range) · [Attacks](#attacks) · [Cover](#cover) · [Powers](#powers) ·
 [Sight and sound](#sight-and-sound) · [Starting and ending combat](#starting-and-ending-combat) ·
 [Ambushes](#ambushes) · [Target acquisition](#target-acquisition) ·
-[Creatures](#creatures) · [Later](#set-aside-for-later)
+[Creatures](#creatures) · [Not built yet](#decided-not-built-yet) ·
+[Later](#set-aside-for-later)
 
 ## Time
 
@@ -297,6 +298,23 @@ give up feels slow when you're trying to get away.
 While the rules are being tested, each guard shows its distance from home and its
 limit over its head, such as "18/26 m". Set `show_leash` in `data/creatures.json`
 to show it for another kind that has a limit, or remove it to hide it.
+
+## Decided, not built yet
+
+These rules are settled, but the game doesn't follow them yet. When one is built,
+move it to its own section above. All numbers must be tunable in `data/`.
+
+- **Unconscious and dead are different.** A character is unconscious at 0% health
+  or below, and dead at 15% of maximum health below zero. Common healing brings
+  back the unconscious. Death should be hard to recover from. This replaces being
+  "down".
+- **Seeing the invisible.** A Vesh sees invisible creatures. The party then knows
+  that one is there, but only the Vesh can target it directly. Area damage still
+  hits it.
+- **Damage breaks invisibility,** for most effects that cause it.
+- **An unconscious Fenn still draws enemies** by its scent, and they can kill it. A
+  dead one doesn't. The scent in [Target acquisition](#target-acquisition)
+  currently stops as soon as the character is down.
 
 ## Set aside for later
 
