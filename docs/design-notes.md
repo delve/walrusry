@@ -1,6 +1,6 @@
 # Design notes
 
-Why the combat rules are the way they are. [rules.md](rules.md) says how the game
+Why the rules are the way they are. [rules.md](rules.md) says how the game
 plays, and it is right wherever the two differ. The rules are original, inspired
 by Wizardry 8, and don't copy its formulas.
 
@@ -69,6 +69,33 @@ running doesn't work. Isolating a target and taking it down, the way wolves hunt
 should be a very viable tactic.
 
 **Turned down:** using any one of the three for every creature.
+
+## Two choices that shape characters
+
+Delve made these on 2026-12-24, before the first version of the character system
+was built.
+
+### 1. What a class is
+
+**Chosen:** a job in the formation. Each class changes how the party uses space,
+such as holding a zone, fighting on the move, controlling sight lines or bunching
+enemies up.
+
+**Turned down:**
+
+- Traditional archetypes, such as soldier, scout, healer and caster.
+- No classes, only skills.
+
+### 2. How skills grow
+
+**Chosen:** by use, plus points to spend at each level. Wizardry 8 does this too.
+To stop grinding, use only counts against enemies that are hunting the party, and
+there is a limit on how much a skill can gain that way in one fight.
+
+**Turned down:**
+
+- Points only.
+- Use only.
 
 ## What each zone is typically for
 
