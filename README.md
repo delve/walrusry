@@ -5,6 +5,7 @@ systems of Wizardry 8. Right now it is a tech demo with plain shapes: ten rooms
 off a central hallway, each built to show some of the rules.
 
 **[docs/rules.md](docs/rules.md) documents every rule.**
+[docs/design-notes.md](docs/design-notes.md) explains the reasons behind them.
 
 ## Play
 
