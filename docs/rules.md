@@ -322,6 +322,19 @@ move it to its own section above. All numbers must be tunable in `data/`.
   or below, and dead at 15% of maximum health below zero. Common healing brings
   back the unconscious. Death should be hard to recover from. This replaces being
   "down".
+- **One-shot protection threshold.** The percentage of maximum health that a
+  player character's current health must be above for one-shot protection to
+  apply, for example 5% or 10%. Tunable by difficulty.
+- **One-shot protection.** Keeps a single hit from killing a player character
+  whose health is above the one-shot protection threshold when it lands. The
+  damage is clamped so that the hit leaves the character no lower than a set
+  health: from 0% down to 10% of maximum health below zero, tunable by
+  difficulty. Harder settings let a hit go further towards death. At or below the
+  threshold a hit does its full damage. NPCs never have this protection. Spells
+  and equipment may change how it works later.
+- **Unconscious characters are stable.** They don't get worse by themselves, but
+  effects on them continue, so damage over time can still kill them. Healing the
+  effect stabilizes them.
 - **Seeing the invisible.** A Vesh sees invisible creatures. The party then knows
   that one is there, but only the Vesh can target it directly. Area damage still
   hits it.
