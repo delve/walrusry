@@ -315,6 +315,8 @@ move it to its own section above. All numbers must be tunable in `data/`.
 - **An unconscious Fenn still draws enemies** by its scent, and they can kill it. A
   dead one doesn't. The scent in [Target acquisition](#target-acquisition)
   currently stops as soon as the character is down.
+- **A Thole's effect on magic never stops.** It goes on destroying spells and
+  suppressing enchanted items near it while it is unconscious, and after it dies.
 
 ## Set aside for later
 
