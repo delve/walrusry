@@ -1,195 +1,225 @@
 {
-  "size": [84, 45],
-  "start": { "pos": [2.5, 22.5], "facing_degrees": 90 },
-  "boxes": [
-    {"rect": [-1, -1, 86, 1], "height": 4},
-    {"rect": [-1, 45, 86, 1], "height": 4},
-    {"rect": [-1, 0, 1, 45], "height": 4},
-    {"rect": [84, 0, 1, 45], "height": 4},
-    {"rect": [0, 18, 6.5, 1], "height": 4},
-    {"rect": [9.5, 18, 7.5, 1], "height": 4},
-    {"rect": [0, 26, 6.5, 1], "height": 4},
-    {"rect": [9.5, 26, 7.5, 1], "height": 4},
-    {"rect": [16, 0, 1, 18], "height": 4},
-    {"rect": [16, 27, 1, 18], "height": 4},
-    {"rect": [17, 18, 6.5, 1], "height": 4},
-    {"rect": [26.5, 18, 7.5, 1], "height": 4},
-    {"rect": [17, 26, 6.5, 1], "height": 4},
-    {"rect": [26.5, 26, 7.5, 1], "height": 4},
-    {"rect": [33, 0, 1, 18], "height": 4},
-    {"rect": [33, 27, 1, 18], "height": 4},
-    {"rect": [34, 18, 6.5, 1], "height": 4},
-    {"rect": [43.5, 18, 7.5, 1], "height": 4},
-    {"rect": [34, 26, 6.5, 1], "height": 4},
-    {"rect": [43.5, 26, 7.5, 1], "height": 4},
-    {"rect": [50, 0, 1, 18], "height": 4},
-    {"rect": [50, 27, 1, 18], "height": 4},
-    {"rect": [51, 18, 6.5, 1], "height": 4},
-    {"rect": [60.5, 18, 7.5, 1], "height": 4},
-    {"rect": [51, 26, 6.5, 1], "height": 4},
-    {"rect": [60.5, 26, 7.5, 1], "height": 4},
-    {"rect": [67, 0, 1, 18], "height": 4},
-    {"rect": [67, 27, 1, 18], "height": 4},
-    {"rect": [68, 18, 6.5, 1], "height": 4},
-    {"rect": [77.5, 18, 6.5, 1], "height": 4},
-    {"rect": [68, 26, 6.5, 1], "height": 4},
-    {"rect": [77.5, 26, 6.5, 1], "height": 4}
-  ],
+  "start": { "room": "Hub", "pos": [3, 7], "facing_degrees": 90 },
   "rooms": [
     {
+      "name": "Hub",
+      "hint": "Step onto a teleporter to enter its room. Rooms are separate places: nothing in one can see, hear, smell or follow you into another. Coming back here resets all of them, and your party.",
+      "size": [42, 14],
+      "teleporters": [
+        {"to": "Sneaking", "pos": [8, 2], "facing_degrees": 180},
+        {"to": "Cover", "pos": [15, 2], "facing_degrees": 180},
+        {"to": "Luring", "pos": [22, 2], "facing_degrees": 180},
+        {"to": "Flankers", "pos": [29, 2], "facing_degrees": 180},
+        {"to": "Guards", "pos": [36, 2], "facing_degrees": 180},
+        {"to": "Practice range", "pos": [8, 12], "facing_degrees": 0},
+        {"to": "Quiet hunters", "pos": [15, 12], "facing_degrees": 0},
+        {"to": "Deafened", "pos": [22, 12], "facing_degrees": 0},
+        {"to": "Unseen", "pos": [29, 12], "facing_degrees": 0},
+        {"to": "Apex", "pos": [36, 12], "facing_degrees": 0}
+      ],
+      "boxes": [],
+      "creatures": []
+    },
+    {
       "name": "Sneaking",
-      "hint": "These rushers have their backs to you. Walking is heard 5 m away and running 11 m. Walk up behind them, then attack first with Space for +20 to hit.",
-      "origin": [0, 0], "size": [16, 18],
+      "hint": "The rushers at the far end have their backs to you. Walking is heard 5 m away and running 11 m. Walk up behind them, then attack first with Space for +20 to hit.",
+      "size": [60, 60],
+      "teleporters": [{"to": "Hub", "pos": [30, 58], "facing_degrees": 0}],
       "boxes": [
-        {"rect": [3, 9, 3, 0.8], "height": 1.1},
-        {"rect": [11, 11, 1.5, 1.5], "height": 4}
+        {"rect": [14, 36, 12, 1], "height": 4},
+        {"rect": [34, 36, 12, 1], "height": 4},
+        {"rect": [18, 27, 1.5, 1.5], "height": 4},
+        {"rect": [41, 27, 1.5, 1.5], "height": 4},
+        {"rect": [25, 23, 3, 0.8], "height": 1.1},
+        {"rect": [33, 25, 1.5, 1.5], "height": 4}
       ],
       "creatures": [
-        {"kind": "rusher", "pos": [5, 4], "facing_degrees": 0},
-        {"kind": "rusher", "pos": [8, 3], "facing_degrees": 0},
-        {"kind": "rusher", "pos": [11, 4], "facing_degrees": 0}
+        {"kind": "rusher", "pos": [27, 18], "facing_degrees": 0},
+        {"kind": "rusher", "pos": [30, 17], "facing_degrees": 0},
+        {"kind": "rusher", "pos": [33, 18], "facing_degrees": 0}
       ]
     },
     {
       "name": "Cover",
-      "hint": "The shooters stand behind low walls. Aim at them to see how cover lowers your chance to hit, then use the pillars and low walls yourself.",
-      "origin": [17, 0], "size": [16, 18],
+      "hint": "The shooters at the far end stand behind low walls and see 22 m. Aim at them to see how cover lowers your chance to hit, then use the pillars and low walls yourself.",
+      "size": [60, 60],
+      "teleporters": [{"to": "Hub", "pos": [30, 58], "facing_degrees": 0}],
       "boxes": [
-        {"rect": [5, 14, 6, 0.8], "height": 4},
-        {"rect": [2, 5, 4, 0.8], "height": 1.1},
-        {"rect": [10, 5, 4, 0.8], "height": 1.1},
-        {"rect": [3, 10, 3.5, 0.8], "height": 1.1},
-        {"rect": [9.5, 10, 3.5, 0.8], "height": 1.1},
-        {"rect": [7.3, 7.5, 1.4, 1.4], "height": 4}
+        {"rect": [22, 41, 6, 0.8], "height": 4},
+        {"rect": [32, 41, 6, 0.8], "height": 4},
+        {"rect": [18, 33, 4, 0.8], "height": 1.1},
+        {"rect": [38, 33, 4, 0.8], "height": 1.1},
+        {"rect": [27, 26, 6, 0.8], "height": 4},
+        {"rect": [24, 17, 4, 0.8], "height": 1.1},
+        {"rect": [32, 17, 4, 0.8], "height": 1.1},
+        {"rect": [25, 22, 3.5, 0.8], "height": 1.1},
+        {"rect": [31.5, 22, 3.5, 0.8], "height": 1.1},
+        {"rect": [29.3, 19.5, 1.4, 1.4], "height": 4}
       ],
       "creatures": [
-        {"kind": "shooter", "pos": [4, 3.5], "facing_degrees": 180},
-        {"kind": "shooter", "pos": [12, 3.5], "facing_degrees": 180},
-        {"kind": "shooter", "pos": [8, 2], "facing_degrees": 180}
+        {"kind": "shooter", "pos": [26, 15.5], "facing_degrees": 180},
+        {"kind": "shooter", "pos": [34, 15.5], "facing_degrees": 180},
+        {"kind": "shooter", "pos": [30, 14], "facing_degrees": 180}
       ]
     },
     {
       "name": "Luring",
-      "hint": "A pack of six. Let them notice you, back out into the hall and around the corner, then throw a frag charge when they bunch up in the passage.",
-      "origin": [34, 0], "size": [16, 18],
+      "hint": "A pack of six, in a chamber behind the long wall. Let them notice you, back out through the passage and around the corner, then throw a frag charge when they bunch up in it.",
+      "size": [60, 60],
+      "teleporters": [{"to": "Hub", "pos": [30, 58], "facing_degrees": 0}],
       "boxes": [
-        {"rect": [0, 8, 6, 10], "height": 4},
-        {"rect": [10, 8, 6, 10], "height": 4}
+        {"rect": [18, 36, 24, 1], "height": 4},
+        {"rect": [21, 9, 18, 1], "height": 4},
+        {"rect": [21, 10, 1, 19], "height": 4},
+        {"rect": [38, 10, 1, 19], "height": 4},
+        {"rect": [22, 18, 6, 10], "height": 4},
+        {"rect": [32, 18, 6, 10], "height": 4},
+        {"rect": [22, 28, 6.5, 1], "height": 4},
+        {"rect": [31.5, 28, 6.5, 1], "height": 4}
       ],
       "creatures": [
-        {"kind": "rusher", "pos": [3, 3], "facing_degrees": 90},
-        {"kind": "rusher", "pos": [3, 5.5], "facing_degrees": 90},
-        {"kind": "rusher", "pos": [6, 2], "facing_degrees": 90},
-        {"kind": "rusher", "pos": [10, 2], "facing_degrees": 270},
-        {"kind": "rusher", "pos": [13, 3], "facing_degrees": 270},
-        {"kind": "rusher", "pos": [13, 5.5], "facing_degrees": 270}
+        {"kind": "rusher", "pos": [25, 13], "facing_degrees": 90},
+        {"kind": "rusher", "pos": [25, 15.5], "facing_degrees": 90},
+        {"kind": "rusher", "pos": [28, 12], "facing_degrees": 90},
+        {"kind": "rusher", "pos": [32, 12], "facing_degrees": 270},
+        {"kind": "rusher", "pos": [35, 13], "facing_degrees": 270},
+        {"kind": "rusher", "pos": [35, 15.5], "facing_degrees": 270}
       ]
     },
     {
       "name": "Flankers",
       "hint": "Flankers circle round to your weakest side. Turn the party to face them, or move tougher characters to the zones they go for.",
-      "origin": [51, 0], "size": [16, 18],
+      "size": [60, 60],
+      "teleporters": [{"to": "Hub", "pos": [30, 58], "facing_degrees": 0}],
       "boxes": [
-        {"rect": [5, 14, 6, 0.8], "height": 4},
-        {"rect": [4, 8, 1.5, 1.5], "height": 4},
-        {"rect": [10.5, 8, 1.5, 1.5], "height": 4},
-        {"rect": [7.3, 3.5, 1.5, 1.5], "height": 4}
+        {"rect": [20, 40, 2, 2], "height": 4},
+        {"rect": [38, 40, 2, 2], "height": 4},
+        {"rect": [14, 29, 2, 2], "height": 4},
+        {"rect": [44, 29, 2, 2], "height": 4},
+        {"rect": [27, 26, 6, 0.8], "height": 4},
+        {"rect": [26, 20, 1.5, 1.5], "height": 4},
+        {"rect": [32.5, 20, 1.5, 1.5], "height": 4},
+        {"rect": [29.3, 15.5, 1.5, 1.5], "height": 4}
       ],
       "creatures": [
-        {"kind": "flanker", "pos": [2.5, 3], "facing_degrees": 180, "patrol": [[2.5, 3], [2.5, 11]]},
-        {"kind": "flanker", "pos": [13.5, 11], "facing_degrees": 0, "patrol": [[13.5, 11], [13.5, 3]]}
+        {"kind": "flanker", "pos": [24.5, 15], "facing_degrees": 180, "patrol": [[24.5, 15], [24.5, 23]]},
+        {"kind": "flanker", "pos": [35.5, 23], "facing_degrees": 0, "patrol": [[35.5, 23], [35.5, 15]]}
       ]
     },
     {
       "name": "Guards",
       "hint": "Guards call each other for help. They turn back together once they are all 26 m from their posts and heal quickly, so finish one before it gets home.",
-      "origin": [68, 0], "size": [16, 18],
+      "size": [60, 60],
+      "teleporters": [{"to": "Hub", "pos": [30, 58], "facing_degrees": 0}],
       "boxes": [
-        {"rect": [5, 14, 6, 0.8], "height": 4},
-        {"rect": [0, 7, 5, 0.8], "height": 4},
-        {"rect": [11, 7, 5, 0.8], "height": 4}
+        {"rect": [18, 40, 9, 1], "height": 4},
+        {"rect": [33, 34, 9, 1], "height": 4},
+        {"rect": [27, 20, 6, 0.8], "height": 4},
+        {"rect": [22, 13, 5, 0.8], "height": 4},
+        {"rect": [33, 13, 5, 0.8], "height": 4}
       ],
       "creatures": [
-        {"kind": "guard", "pos": [3, 4], "facing_degrees": 180},
-        {"kind": "guard", "pos": [8, 3], "facing_degrees": 180},
-        {"kind": "guard", "pos": [13, 4], "facing_degrees": 180}
+        {"kind": "guard", "pos": [25, 10], "facing_degrees": 180},
+        {"kind": "guard", "pos": [30, 9], "facing_degrees": 180},
+        {"kind": "guard", "pos": [35, 10], "facing_degrees": 180}
       ]
     },
     {
       "name": "Practice range",
       "hint": "Dummies never fight back. Press Space to stop the clock, then try weapon ranges, cover, zones and area powers. A blast that lands too close hurts your own party.",
-      "origin": [0, 27], "size": [16, 18],
+      "size": [60, 60],
+      "teleporters": [{"to": "Hub", "pos": [30, 58], "facing_degrees": 0}],
       "boxes": [
-        {"rect": [2, 8, 4, 0.8], "height": 1.1},
-        {"rect": [12.2, 8.5, 1, 3], "height": 4}
+        {"rect": [24, 41.2, 4, 0.8], "height": 1.1},
+        {"rect": [34.2, 38.5, 1, 3], "height": 4}
       ],
       "creatures": [
-        {"kind": "dummy", "pos": [8, 4], "facing_degrees": 0},
-        {"kind": "dummy", "pos": [4, 10], "facing_degrees": 0},
-        {"kind": "dummy", "pos": [13.8, 12], "facing_degrees": 0},
-        {"kind": "dummy", "pos": [7, 13], "facing_degrees": 0},
-        {"kind": "dummy", "pos": [8.5, 13], "facing_degrees": 0},
-        {"kind": "dummy", "pos": [7.7, 14.5], "facing_degrees": 0},
-        {"kind": "dummy", "pos": [9.3, 14.6], "facing_degrees": 0}
+        {"kind": "dummy", "pos": [30, 46], "facing_degrees": 180},
+        {"kind": "dummy", "pos": [26, 40], "facing_degrees": 180},
+        {"kind": "dummy", "pos": [35.8, 38], "facing_degrees": 180},
+        {"kind": "dummy", "pos": [29, 37], "facing_degrees": 180},
+        {"kind": "dummy", "pos": [30.5, 37], "facing_degrees": 180},
+        {"kind": "dummy", "pos": [29.7, 35.5], "facing_degrees": 180},
+        {"kind": "dummy", "pos": [31.3, 35.4], "facing_degrees": 180}
       ]
     },
     {
       "name": "Quiet hunters",
       "hint": "Prowlers make no sound. Turn a corner into one, or let one reach your back, and the fastest of them get a free turn.",
-      "origin": [17, 27], "size": [16, 18],
+      "size": [60, 60],
+      "teleporters": [{"to": "Hub", "pos": [30, 58], "facing_degrees": 0}],
       "boxes": [
-        {"rect": [0, 5, 11, 1], "height": 4},
-        {"rect": [5, 10, 11, 1], "height": 4}
+        {"rect": [0, 42, 40, 1], "height": 4},
+        {"rect": [20, 31, 40, 1], "height": 4},
+        {"rect": [0, 20, 40, 1], "height": 4}
       ],
       "creatures": [
-        {"kind": "prowler", "pos": [9, 7.5], "facing_degrees": 90},
-        {"kind": "prowler", "pos": [3.5, 12.5], "facing_degrees": 0},
-        {"kind": "prowler", "pos": [13, 14], "facing_degrees": 270}
+        {"kind": "prowler", "pos": [30, 25.5], "facing_degrees": 90},
+        {"kind": "prowler", "pos": [14, 13], "facing_degrees": 0},
+        {"kind": "prowler", "pos": [44, 12], "facing_degrees": 270}
       ]
     },
     {
       "name": "Deafened",
-      "hint": "Something in here shrieks when it hears you. While your ears ring you can't hear anything coming, so watch your back.",
-      "origin": [34, 27], "size": [16, 18],
+      "hint": "Something in the building shrieks when it hears you. While your ears ring you can't hear anything coming, so watch your back.",
+      "size": [60, 60],
+      "teleporters": [{"to": "Hub", "pos": [30, 58], "facing_degrees": 0}],
       "boxes": [
-        {"rect": [5.5, 0, 1, 12], "height": 4},
-        {"rect": [9.5, 3, 1, 9], "height": 4},
-        {"rect": [10.5, 12, 5.5, 1], "height": 4}
+        {"rect": [14, 41, 10, 1], "height": 4},
+        {"rect": [36, 41, 10, 1], "height": 4},
+        {"rect": [21, 11, 18, 1], "height": 4},
+        {"rect": [21, 12, 1, 19], "height": 4},
+        {"rect": [38, 12, 1, 19], "height": 4},
+        {"rect": [22, 30, 6.5, 1], "height": 4},
+        {"rect": [31.5, 30, 6.5, 1], "height": 4},
+        {"rect": [27.5, 18, 1, 12], "height": 4},
+        {"rect": [31.5, 18, 1, 9], "height": 4},
+        {"rect": [32.5, 17, 5.5, 1], "height": 4}
       ],
       "creatures": [
-        {"kind": "howler", "pos": [3.6, 7], "facing_degrees": 90},
-        {"kind": "rusher", "pos": [13.5, 7], "facing_degrees": 180},
-        {"kind": "rusher", "pos": [12.5, 9.5], "facing_degrees": 180},
-        {"kind": "rusher", "pos": [14.5, 10], "facing_degrees": 180}
+        {"kind": "howler", "pos": [25.6, 23], "facing_degrees": 90},
+        {"kind": "rusher", "pos": [35.5, 23], "facing_degrees": 0},
+        {"kind": "rusher", "pos": [34.5, 20.5], "facing_degrees": 0},
+        {"kind": "rusher", "pos": [36.5, 20], "facing_degrees": 0}
       ]
     },
     {
       "name": "Unseen",
-      "hint": "Phantoms are invisible. Choose Wren and use Scan before you go in, or catch them in a blast you aim by guesswork.",
-      "origin": [51, 27], "size": [16, 18],
+      "hint": "Phantoms are invisible, and somewhere past the far wall. Choose Wren and use Scan before you get there, or catch them in a blast you aim by guesswork.",
+      "size": [60, 60],
+      "teleporters": [{"to": "Hub", "pos": [30, 58], "facing_degrees": 0}],
       "boxes": [
-        {"rect": [5, 3.5, 6, 0.8], "height": 4},
-        {"rect": [3, 9, 1.5, 1.5], "height": 4},
-        {"rect": [11.5, 9, 1.5, 1.5], "height": 4}
+        {"rect": [20, 42, 2, 2], "height": 4},
+        {"rect": [38, 42, 2, 2], "height": 4},
+        {"rect": [14, 33, 6, 1], "height": 4},
+        {"rect": [40, 33, 6, 1], "height": 4},
+        {"rect": [27, 29.7, 6, 0.8], "height": 4},
+        {"rect": [25, 23.5, 1.5, 1.5], "height": 4},
+        {"rect": [33.5, 23.5, 1.5, 1.5], "height": 4}
       ],
       "creatures": [
-        {"kind": "phantom", "pos": [4, 14], "facing_degrees": 0},
-        {"kind": "phantom", "pos": [8, 15.5], "facing_degrees": 0},
-        {"kind": "phantom", "pos": [12, 14], "facing_degrees": 0}
+        {"kind": "phantom", "pos": [26, 20], "facing_degrees": 180},
+        {"kind": "phantom", "pos": [30, 18.5], "facing_degrees": 180},
+        {"kind": "phantom", "pos": [34, 20], "facing_degrees": 180}
       ]
     },
     {
       "name": "Apex",
       "hint": "The Apex never gives up. Once it hunts you, one side has to fall.",
-      "origin": [68, 27], "size": [16, 18],
+      "size": [60, 60],
+      "teleporters": [{"to": "Hub", "pos": [30, 58], "facing_degrees": 0}],
       "boxes": [
-        {"rect": [5, 3.5, 6, 0.8], "height": 4},
-        {"rect": [3, 9, 1.5, 1.5], "height": 4},
-        {"rect": [11.5, 9, 1.5, 1.5], "height": 4},
-        {"rect": [6, 13, 4, 0.8], "height": 1.1}
+        {"rect": [20, 42, 2, 2], "height": 4},
+        {"rect": [38, 42, 2, 2], "height": 4},
+        {"rect": [14, 32, 6, 1], "height": 4},
+        {"rect": [40, 32, 6, 1], "height": 4},
+        {"rect": [27, 29.7, 6, 0.8], "height": 4},
+        {"rect": [25, 23.5, 1.5, 1.5], "height": 4},
+        {"rect": [33.5, 23.5, 1.5, 1.5], "height": 4},
+        {"rect": [28, 20.2, 4, 0.8], "height": 1.1}
       ],
       "creatures": [
-        {"kind": "apex", "pos": [8, 15.5], "facing_degrees": 0}
+        {"kind": "apex", "pos": [30, 17.5], "facing_degrees": 180}
       ]
     }
   ]

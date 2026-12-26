@@ -8,7 +8,6 @@ const HINTS := {
 	Battle.Mode.ORDERS: "The clock is stopped. Click an enemy to attack it, or pick an order below.",
 	Battle.Mode.RESOLVE: "The round is playing out.",
 	Battle.Mode.STEER: "The party's turn to move. Walk with WASD and turn with Q/E. Take your time.",
-	Battle.Mode.WON: "Every room is clear.",
 	Battle.Mode.LOST: "The party is down.",
 }
 
@@ -164,7 +163,7 @@ func flash(m: Member) -> void:
 func refresh() -> void:
 	var battle: Battle = arena.battle
 	_title.text = {
-		Battle.Mode.EXPLORE: "Exploring", Battle.Mode.WON: "Victory", Battle.Mode.LOST: "Defeat",
+		Battle.Mode.EXPLORE: "Exploring", Battle.Mode.LOST: "Defeat",
 	}.get(battle.mode, "Round %d" % battle.round_number)
 	_hint.text = HINTS[battle.mode]
 	if battle.is_calm() and battle.mode == Battle.Mode.ORDERS:
@@ -172,10 +171,7 @@ func refresh() -> void:
 	if battle.ambushed:
 		_title.text = "Ambush!"
 		_hint.text = "The fastest enemies get a free turn."
-	var room: Dictionary = arena.current_room()
-	_room.visible = not room.is_empty()
-	if _room.visible:
-		_room.text = "%s: %s" % [room.name, room.hint]
+	_room.text = "%s: %s" % [battle.room.name, battle.room.hint]
 	_effects.text = _describe_effects(battle.party)
 	_effects.visible = _effects.text != ""
 	_main.disabled = false

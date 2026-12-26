@@ -4,10 +4,12 @@ This is the reference for how the game plays. When a rule changes, change it
 here in the same commit. Numbers are starting points for tuning. They live in
 `data/`, mostly in `data/rules.json`, under the names shown in `code style`.
 
-**Contents:** [Time](#time) · [Moving](#moving) · [Formation](#formation-and-facing) ·
+**Contents:** [Time](#time) · [Moving](#moving) · [Rooms](#rooms-and-teleporters) · [Formation](#formation-and-facing) ·
 [Range](#range) · [Attacks](#attacks) · [Cover](#cover) · [Powers](#powers) ·
 [Sight and sound](#sight-and-sound) · [Starting and ending combat](#starting-and-ending-combat) ·
-[Ambushes](#ambushes) · [Creatures](#creatures) · [Later](#set-aside-for-later)
+[Ambushes](#ambushes) · [Target acquisition](#target-acquisition) ·
+[Creatures](#creatures) · [Not built yet](#decided-not-built-yet) ·
+[Later](#set-aside-for-later)
 
 ## Time
 
@@ -44,6 +46,20 @@ here in the same commit. Numbers are starting points for tuning. They live in
   the characters whose turns weren't needed get them back.
 - In rolling combat you steer live, and characters lose turns as the distance
   adds up. There is no separate move, so characters may already have acted.
+
+## Rooms and teleporters
+
+- Each test room is a separate place with its own walls and creatures. Only the
+  room the party is in is played. Sight, sound, calls for help, lures and scents
+  never reach another room, whatever their range.
+- Stepping onto a teleporter takes the party to another room at once. It has to
+  step off a teleporter and back on to use it again.
+- Teleporters only work while exploring, so they are no way out of a fight. They
+  do shake off hunters who haven't caught up yet.
+- Going back to the hub is a full reset, the same as "Reset all rooms". Every
+  creature is alive and at its post, and the party is unhurt, rested, free of
+  effects and in its starting formation.
+- Clearing a room ends the fight at once.
 
 ## Formation and facing
 
@@ -189,9 +205,6 @@ free turns are over.
 
 ## Target acquisition
 
-**Planned, not built yet.** This is the proposed logic. Today a creature's choice
-of target is spread over several functions in `core/battle.gd`.
-
 One module, `core/targeting.gd`, decides who or what each enemy goes for. The
 behaviours below (`rush`, `flank`, `shoot`) only decide how it gets there. Nothing
 else picks targets for creatures.
@@ -201,28 +214,31 @@ that affects an enemy wins.
 
 | Draw | Strength | Pulls toward | Lasts | Affects |
 | --- | --- | --- | --- | --- |
-| Challenge | Strongest | The challenger | One round: each enemy's next turn | Hunters within 8 m |
+| Challenge | Strongest | The challenger | One round: each enemy's next turn | Hunters within 8 m when it is made |
 | Pheromone lure | Middle | The spot where it landed | 3 rounds, not counting the one it is thrown in | Living hunters within 12 m |
-| Fenn's scent | Weakest | The Fenn's zone | Always, while the Fenn stands | Living hunters that rush |
+| Scent | Weakest | The zone of whoever has it | Always, while that character stands | Living hunters that rush |
 
-Strengths, durations and distances are data, so they can be tuned and new draws
-can be added.
+Strengths, durations and distances are under `draws` in `data/rules.json`. Nothing
+in the game makes a draw yet: Challenge comes with the classes, and lures and
+scent with the Fenn. Creatures count as living unless `living` is false.
 
-**Choosing.** An enemy that is hunting and knows where the party is chooses again
+**Choosing.** An enemy that is hunting and knows where the party is looks again
 at the start of each round and of its own turn. It takes the first of these that
 applies:
 
-1. **The strongest draw that affects it.** Between two of the same kind, the newest
-   Challenge wins, and otherwise the nearest lure or Fenn.
+1. **The strongest draw that affects it.** Of several equally strong ones it goes
+   for the closest, and stays with it. It only compares them again when a new one
+   appears or the one it chose is gone.
 2. **Its last challenger,** if that character is still standing. When a Challenge ends
    and nothing else draws the enemy, it stays on the challenger.
-3. **Its current target,** if it can still attack it.
+3. **Its current target,** as long as it can still attack it. So it only changes when
+   the target goes down or gets out of reach, or when a draw takes over.
 4. **Its usual choice:** a random character it can attack. Without a ranged attack it
    only picks from the nearest zone.
 
-Because it always chooses again, an enemy whose Challenge ends while a lure or a
-Fenn is active goes to that instead, and forgets the challenger. The same happens
-when a lure runs out near a Fenn.
+An enemy whose Challenge ends while a lure or a scent is active goes to that
+instead, and forgets the challenger. The same happens when a lure runs out near
+someone with a scent.
 
 **Acting on it**
 
@@ -230,14 +246,15 @@ when a lure runs out near a Fenn.
   blocks the way, it gets as close as it can.
 - If it can't attack a draw or its last challenger this turn, it attacks someone it
   can reach, and keeps going for the same target next turn.
-- An enemy drawn to a lure goes to that spot and stays there. It attacks only
-  characters it can reach from there, so a lure thrown close is worth less.
-- Enemies that are searching or going home ignore scent and lures.
+- An enemy drawn to a lure goes to that spot and stays there. It drops its old
+  target, attacks the closest character in range from there, even if it is a
+  ranged enemy, and then keeps to that one. A lure thrown far away keeps enemies
+  that fight up close off you, but not ranged ones.
+- Enemies that are searching or going home ignore draws.
 
-**What the module gives back** is the target (a character, a zone or a spot) and
-the reason, such as "challenged" or "lure". Movement and attacks use the target.
-The labels shown while testing use the reason. The Avel's predictions ask the same
-module, so they can't drift away from what enemies really do.
+**What the module gives back** is the target and what draws the enemy, if
+anything. While the rules are being tested, pointing at an enemy shows both.
+Anything that predicts enemies, such as the Avel, should ask the same module.
 
 ## Creatures
 
@@ -295,6 +312,38 @@ give up feels slow when you're trying to get away.
 While the rules are being tested, each guard shows its distance from home and its
 limit over its head, such as "18/26 m". Set `show_leash` in `data/creatures.json`
 to show it for another kind that has a limit, or remove it to hide it.
+
+## Decided, not built yet
+
+These rules are settled, but the game doesn't follow them yet. When one is built,
+move it to its own section above. All numbers must be tunable in `data/`.
+
+- **Unconscious and dead are different.** A character is unconscious at 0% health
+  or below, and dead at 15% of maximum health below zero. Common healing brings
+  back the unconscious. Death should be hard to recover from. This replaces being
+  "down".
+- **One-shot protection threshold.** The percentage of maximum health that a
+  player character's current health must be above for one-shot protection to
+  apply, for example 5% or 10%. Tunable by difficulty.
+- **One-shot protection.** Keeps a single hit from killing a player character
+  whose health is above the one-shot protection threshold when it lands. The
+  damage is clamped so that the hit leaves the character no lower than a set
+  health: from 0% down to 10% of maximum health below zero, tunable by
+  difficulty. Harder settings let a hit go further towards death. At or below the
+  threshold a hit does its full damage. NPCs never have this protection. Spells
+  and equipment may change how it works later.
+- **Unconscious characters are stable.** They don't get worse by themselves, but
+  effects on them continue, so damage over time can still kill them. Healing the
+  effect stabilizes them.
+- **Seeing the invisible.** A Vesh sees invisible creatures. The party then knows
+  that one is there, but only the Vesh can target it directly. Area damage still
+  hits it.
+- **Damage breaks invisibility,** for most effects that cause it.
+- **An unconscious Fenn still draws enemies** by its scent, and they can kill it. A
+  dead one doesn't. The scent in [Target acquisition](#target-acquisition)
+  currently stops as soon as the character is down.
+- **A Thole's effect on magic never stops.** It goes on destroying spells and
+  suppressing enchanted items near it while it is unconscious, and after it dies.
 
 ## Set aside for later
 

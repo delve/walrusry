@@ -3,7 +3,7 @@ extends Control
 ## The party from above, always facing up, with whatever it can see. Rings mark
 ## creatures it can only hear.
 
-const RANGE := 18.0
+const RANGE := 25.0
 
 var arena: Node3D
 
@@ -17,6 +17,8 @@ func _draw() -> void:
 	for b in battle.terrain.boxes:
 		var color := Color("8d8572") if b.size.y > 2 else Color("c2a05a")
 		draw_rect(Rect2(b.position.x - party.pos.x, b.position.z - party.pos.y, b.size.x, b.size.z), color)
+	for teleporter in battle.room.teleporters:
+		draw_circle(teleporter.pos - party.pos, Room.Teleporter.RADIUS, arena.TELEPORTER_COLOR)
 	for m in party.members:
 		var color: Color = arena.MEMBER_COLORS[m.zone] if m.is_up() else Color(0.35, 0.35, 0.35)
 		draw_circle(party.member_pos(m) - party.pos, 0.33, Color.WHITE if m == arena.selected else color)
